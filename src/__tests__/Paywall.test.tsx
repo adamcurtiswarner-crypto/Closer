@@ -1,12 +1,13 @@
 jest.mock('@/services/analytics', () => ({ logEvent: jest.fn() }));
 
 const mockRouterPush = jest.fn();
+const mockRouterReplace = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockRouterPush, back: jest.fn() }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace, back: jest.fn() }),
 }));
 
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { Paywall } from '../components/Paywall';
 import { logEvent } from '@/services/analytics';
 
@@ -50,8 +51,8 @@ function subscriptionState(overrides: Record<string, unknown> = {}) {
     offering: null,
     offeringError: false,
     refreshOffering: jest.fn(),
-    purchase: jest.fn(),
-    restore: jest.fn(),
+    purchase: jest.fn().mockResolvedValue(false),
+    restore: jest.fn().mockResolvedValue(false),
     ...overrides,
   };
 }
@@ -163,22 +164,84 @@ describe('Paywall', () => {
       expect(getByText('then $49.99/year, cancel anytime')).toBeTruthy();
     });
 
-    it('purchases the selected package on CTA press', () => {
+    it('purchases the selected package on CTA press', async () => {
       const state = loadedState();
       mockUseSubscription.mockReturnValue(state);
       const { getByText } = render(<Paywall visible onClose={jest.fn()} />);
 
       fireEvent.press(getByText('Start your 14-day free trial'));
-      expect(state.purchase).toHaveBeenCalledWith(annualPackage);
+      await waitFor(() => expect(state.purchase).toHaveBeenCalledWith(annualPackage));
     });
 
-    it('triggers restore on restore press', () => {
+    it('triggers restore on restore press', async () => {
       const state = loadedState();
       mockUseSubscription.mockReturnValue(state);
       const { getByText } = render(<Paywall visible onClose={jest.fn()} />);
 
       fireEvent.press(getByText('Restore purchases'));
-      expect(state.restore).toHaveBeenCalled();
+      await waitFor(() => expect(state.restore).toHaveBeenCalled());
+    });
+
+    it('closes without logging paywall_dismissed after a successful purchase', async () => {
+      const state = loadedState({ purchase: jest.fn().mockResolvedValue(true) });
+      mockUseSubscription.mockReturnValue(state);
+      const onClose = jest.fn();
+      const { getByText } = render(
+        <Paywall visible onClose={onClose} source="explore_send" />
+      );
+
+      fireEvent.press(getByText('Start your 14-day free trial'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(logEvent).not.toHaveBeenCalledWith(
+        'paywall_dismissed',
+        expect.anything()
+      );
+    });
+
+    it('closes without logging paywall_dismissed after a successful restore', async () => {
+      const state = loadedState({ restore: jest.fn().mockResolvedValue(true) });
+      mockUseSubscription.mockReturnValue(state);
+      const onClose = jest.fn();
+      const { getByText } = render(
+        <Paywall visible onClose={onClose} source="settings" />
+      );
+
+      fireEvent.press(getByText('Restore purchases'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(logEvent).not.toHaveBeenCalledWith(
+        'paywall_dismissed',
+        expect.anything()
+      );
+    });
+
+    it('locks the CTA against a double tap while purchase is in flight', async () => {
+      let resolvePurchase: (value: boolean) => void = () => {};
+      const purchase = jest.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolvePurchase = resolve;
+          })
+      );
+      mockUseSubscription.mockReturnValue(loadedState({ purchase }));
+      const { getByText, getByTestId } = render(
+        <Paywall visible onClose={jest.fn()} />
+      );
+
+      fireEvent.press(getByText('Start your 14-day free trial'));
+      fireEvent.press(getByTestId('paywall-cta'));
+      expect(purchase).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolvePurchase(false);
+      });
+    });
+
+    it('wraps the sheet in a ScrollView so CTA and legal links stay reachable', () => {
+      mockUseSubscription.mockReturnValue(loadedState());
+      const { getByTestId } = render(<Paywall visible onClose={jest.fn()} />);
+      expect(getByTestId('paywall-scroll')).toBeTruthy();
+      expect(getByTestId('paywall-terms')).toBeTruthy();
+      expect(getByTestId('paywall-privacy')).toBeTruthy();
     });
 
     it('calls onClose from not now', () => {

@@ -347,25 +347,52 @@ export const revenueCatWebhook = functions.https.onRequest(async (req, res) => {
   try {
     const subscriptionRef = db.collection('subscriptions').doc(appUserId);
 
+    const expiresAt = event.expiration_at_ms
+      ? admin.firestore.Timestamp.fromMillis(event.expiration_at_ms)
+      : null;
+
+    const activatingEvents = new Set([
+      'INITIAL_PURCHASE',
+      'RENEWAL',
+      'PRODUCT_CHANGE',
+      'UNCANCELLATION',
+      'SUBSCRIPTION_EXTENDED',
+    ]);
+
     switch (eventType) {
       case 'INITIAL_PURCHASE':
       case 'RENEWAL':
-      case 'PRODUCT_CHANGE': {
+      case 'PRODUCT_CHANGE':
+      case 'UNCANCELLATION':
+      case 'SUBSCRIPTION_EXTENDED': {
         const purchaseUserDoc = await db.collection('users').doc(appUserId).get();
-        const purchaseCoupleId = purchaseUserDoc.data()?.couple_id || null;
+        const rawCoupleId = purchaseUserDoc.data()?.couple_id;
+        const purchaseCoupleId =
+          typeof rawCoupleId === 'string' && rawCoupleId.length > 0
+            ? rawCoupleId
+            : null;
         await subscriptionRef.set({
           user_id: appUserId,
           couple_id: purchaseCoupleId,
           status: 'active',
           plan: 'premium',
           platform: event.store || 'unknown',
-          expires_at: event.expiration_at_ms
-            ? admin.firestore.Timestamp.fromMillis(event.expiration_at_ms)
-            : null,
+          expires_at: expiresAt,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
           created_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
       }
+        break;
+
+      case 'BILLING_ISSUE':
+        // Grace period: keep the entitlement active until EXPIRATION.
+        // isSubscriptionDocActive only treats status 'active' as premium.
+        await subscriptionRef.set({
+          user_id: appUserId,
+          status: 'active',
+          ...(expiresAt ? { expires_at: expiresAt } : {}),
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
         break;
 
       case 'CANCELLATION':
@@ -391,23 +418,33 @@ export const revenueCatWebhook = functions.https.onRequest(async (req, res) => {
 
     // Update couple-level premium fields
     const userDoc = await db.collection('users').doc(appUserId).get();
-    const coupleId = userDoc.data()?.couple_id;
+    const rawCoupleId = userDoc.data()?.couple_id;
+    const coupleId =
+      typeof rawCoupleId === 'string' && rawCoupleId.length > 0
+        ? rawCoupleId
+        : null;
 
     if (coupleId) {
       const coupleRef = db.collection('couples').doc(coupleId);
+      const coupleSnap = await coupleRef.get();
 
-      if (eventType === 'INITIAL_PURCHASE' || eventType === 'RENEWAL' || eventType === 'PRODUCT_CHANGE') {
-        const expiresAt = event.expiration_at_ms
-          ? admin.firestore.Timestamp.fromMillis(event.expiration_at_ms)
-          : null;
+      if (!coupleSnap.exists) {
+        console.warn(
+          `Subscription event for missing couple ${coupleId} (user ${appUserId})`
+        );
+      } else if (activatingEvents.has(eventType) || eventType === 'BILLING_ISSUE') {
+        // BILLING_ISSUE without a new expiry must not wipe premium_until.
+        if (eventType === 'BILLING_ISSUE' && !expiresAt) {
+          console.log(`Billing issue for couple ${coupleId}; leaving premium_until unchanged`);
+        } else {
+          await coupleRef.update({
+            premium_until: expiresAt,
+            premium_source: appUserId,
+            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          });
 
-        await coupleRef.update({
-          premium_until: expiresAt,
-          premium_source: appUserId,
-          updated_at: admin.firestore.FieldValue.serverTimestamp(),
-        });
-
-        console.log(`Premium activated for couple ${coupleId} until ${expiresAt?.toDate()}`);
+          console.log(`Premium activated for couple ${coupleId} until ${expiresAt?.toDate()}`);
+        }
       } else if (eventType === 'EXPIRATION') {
         // Don't clear premium_until — let it lapse naturally
         console.log(`Subscription expired for couple ${coupleId}`);
