@@ -19,7 +19,11 @@ Stoke: Couples Connection
 
 ## Subtitle (30 chars max)
 
-Tend your relationship daily
+One question a day, together
+
+*(28/30 chars.)*
+
+**v1.1 A/B test candidate:** Tend your relationship daily
 
 ## Description (4000 chars max)
 

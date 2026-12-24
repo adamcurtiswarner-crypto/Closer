@@ -124,8 +124,16 @@ describe('Paywall', () => {
       expect(
         getByText('One subscription. Both of you. Your partner unlocks automatically.')
       ).toBeTruthy();
+      expect(getByText('Unlimited follow-ups that go deeper when it matters')).toBeTruthy();
       expect(queryByTestId('paywall-plans-loading')).toBeNull();
       expect(queryByTestId('paywall-error')).toBeNull();
+    });
+
+    it('does not list the free daily question as a Premium feature', () => {
+      mockUseSubscription.mockReturnValue(loadedState());
+      const { queryByText } = render(<Paywall visible onClose={jest.fn()} />);
+
+      expect(queryByText('A new question for the two of you, every day')).toBeNull();
     });
 
     it('falls back to constant prices when the package has no priceString', () => {

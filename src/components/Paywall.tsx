@@ -48,7 +48,6 @@ const CTA_PILL_HEIGHT = 52;
 const MIN_TOUCH_TARGET = 44;
 
 const PREMIUM_FEATURES = [
-  { icon: 'flame' as const, key: 'paywall.features.daily' },
   { icon: 'lightbulb' as const, key: 'paywall.features.followUps' },
   { icon: 'heart-half' as const, key: 'paywall.features.usView' },
   { icon: 'compass' as const, key: 'paywall.features.categories' },
