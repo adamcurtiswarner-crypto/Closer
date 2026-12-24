@@ -40,7 +40,7 @@ export default function TermsOfServiceScreen() {
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-        <Text style={styles.updated}>Last updated: December 24, 2026</Text>
+        <Text style={styles.updated}>Last updated: November 7, 2026</Text>
 
         <P>These Terms of Service govern your access to and use of Stoke, including our mobile application, website, prompts, notifications, content, features, and related services. The Service is operated by Omnific Collective, LLC. By accessing or using Stoke, you agree to these Terms.</P>
 
@@ -53,7 +53,7 @@ export default function TermsOfServiceScreen() {
         </Section>
 
         <Section title="3. How Stoke Works">
-          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from six collections, react to answers, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Hearth and shows alignment trends in the Us view. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
+          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from six collections, react to answers, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Us view and shows alignment trends there. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
         </Section>
 
         <Section title="4. Partner Connections">
@@ -68,7 +68,7 @@ export default function TermsOfServiceScreen() {
           <P><B>Free tier:</B> The daily prompt loop, one follow-up conversation, up to three explore sends per month, and current-month Hearth are always free.</P>
           <P><B>Premium:</B> Unlocks unlimited follow-ups, unlimited explore sends, full Hearth history and trends, and the Us view. One subscription covers both linked partners.</P>
           <P><B>Trial:</B> 14-day free trial for new annual subscribers. Transitions to paid unless cancelled at least 24 hours before the trial ends. The monthly plan has no trial.</P>
-          <P><B>Billing:</B> Annual ($49.99/year) or monthly ($9.99/month) via the App Store. Subscriptions auto-renew unless turned off at least 24 hours before the end of the current period. You may turn off auto-renewal at any time in your Apple ID Account Settings; cancellation takes effect at the end of the current billing period, and partial-period refunds are handled by Apple under App Store policies. Manage subscriptions in your Apple ID Account Settings. Deleting your account does not cancel your subscription.</P>
+          <P><B>Billing:</B> Annual ($49.99/year) or monthly ($9.99/month) via the App Store. Subscriptions auto-renew unless turned off at least 24 hours before the end of the current period. No cancellation during the active period. Manage subscriptions in your Apple ID Account Settings. Deleting your account does not cancel your subscription.</P>
         </Section>
 
         <Section title="7. Your Content">
@@ -107,11 +107,7 @@ export default function TermsOfServiceScreen() {
           <P>If any provision is found unenforceable, it will be modified to the minimum extent necessary. These Terms, together with the Privacy Policy, constitute the entire agreement between you and us. We are not liable for delays caused by circumstances beyond our reasonable control.</P>
         </Section>
 
-        <Section title="16. Apple App Store">
-          <P>If you downloaded Stoke from the Apple App Store: these Terms are between you and Omnific Collective, not Apple. Apple has no obligation to provide maintenance or support. If the Service fails to conform to any applicable warranty, you may notify Apple for a refund of the purchase price. Apple is not responsible for addressing claims relating to the Service. In the event of a third-party intellectual property claim, Omnific Collective is responsible. Apple and its subsidiaries are third-party beneficiaries of these Terms and may enforce them.</P>
-        </Section>
-
-        <Section title="17. Contact">
+        <Section title="16. Contact">
           <P>Omnific Collective, LLC{'\n'}legal@stoke.llc{'\n'}https://stoke.llc</P>
         </Section>
 
