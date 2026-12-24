@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import { useCouple, usePendingInvite, useCreateInvite, useCancelInvite, useDisconnectPartner } from '@/hooks/useCouple';
 import { usePartner } from '@/hooks/usePartner';
 import { getShareMessage } from '@/config/app';
@@ -34,6 +35,7 @@ export function PartnershipSection({
   rowValueStyle,
   dangerTextStyle,
 }: PartnershipSectionProps) {
+  const { t } = useTranslation();
   const { data: couple, isLoading: coupleLoading } = useCouple();
   const { data: partner, isLoading: partnerLoading } = usePartner();
   const { data: pendingInvite, isLoading: inviteLoading } = usePendingInvite();
@@ -52,7 +54,7 @@ export function PartnershipSection({
         message: result.shareMessage,
       });
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to create invite');
+      Alert.alert(t('common.error'), error.message || t('partnership.createInviteFailed'));
     }
   };
 
@@ -70,18 +72,18 @@ export function PartnershipSection({
 
   const handleCancelInvite = () => {
     Alert.alert(
-      'Cancel Invite',
-      'Are you sure you want to cancel this invite?',
+      t('partnership.cancelInviteTitle'),
+      t('partnership.cancelInviteBody'),
       [
-        { text: 'Keep Invite', style: 'cancel' },
+        { text: t('partnership.keepInvite'), style: 'cancel' },
         {
-          text: 'Cancel Invite',
+          text: t('partnership.cancelInvite'),
           style: 'destructive',
           onPress: async () => {
             try {
               await cancelInvite.mutateAsync();
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Failed to cancel invite');
+              Alert.alert(t('common.error'), error.message || t('partnership.cancelInviteFailed'));
             }
           },
         },
@@ -91,18 +93,18 @@ export function PartnershipSection({
 
   const handleDisconnect = () => {
     Alert.alert(
-      'Disconnect Partner',
-      'Are you sure you want to disconnect from your partner? This will remove your connection and you will need to reconnect with a new invite code.',
+      t('partnership.disconnectTitle'),
+      t('partnership.disconnectBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Disconnect',
+          text: t('partnership.disconnect'),
           style: 'destructive',
           onPress: async () => {
             try {
               await disconnectPartner.mutateAsync();
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Failed to disconnect');
+              Alert.alert(t('common.error'), error.message || t('partnership.disconnectFailed'));
             }
           },
         },
@@ -113,7 +115,7 @@ export function PartnershipSection({
   if (isLoading) {
     return (
       <>
-        <Text style={sectionTitleStyle}>PARTNERSHIP</Text>
+        <Text style={sectionTitleStyle}>{t('partnership.title')}</Text>
         <View style={[sectionStyle, styles.loadingContainer]}>
           <ActivityIndicator color={colors.accent.primary} />
         </View>
@@ -125,27 +127,27 @@ export function PartnershipSection({
   if (couple?.status === 'active' && partner) {
     // Mask Apple private relay emails for display
     const isPrivateRelay = partner.email.includes('privaterelay.appleid.com');
-    const emailDisplay = isPrivateRelay ? 'Signed in with Apple' : partner.email;
+    const emailDisplay = isPrivateRelay ? t('partnership.signedInWithApple') : partner.email;
 
     return (
       <>
-        <Text style={sectionTitleStyle}>PARTNERSHIP</Text>
+        <Text style={sectionTitleStyle}>{t('partnership.title')}</Text>
         <View style={sectionStyle}>
           <View style={rowStyle}>
-            <Text style={rowLabelStyle}>Partner</Text>
+            <Text style={rowLabelStyle}>{t('partnership.partner')}</Text>
             <Text style={rowValueStyle}>
-              {partner.displayName || 'Not set'}
+              {partner.displayName || t('common.notSet')}
             </Text>
           </View>
           <View style={rowStyle}>
-            <Text style={rowLabelStyle}>Account</Text>
+            <Text style={rowLabelStyle}>{t('partnership.account')}</Text>
             <Text style={[rowValueStyle, styles.emailText]} numberOfLines={1}>
               {emailDisplay}
             </Text>
           </View>
           {couple.linkedAt && (
             <View style={rowStyle}>
-              <Text style={rowLabelStyle}>Connected since</Text>
+              <Text style={rowLabelStyle}>{t('partnership.connectedSince')}</Text>
               <Text style={rowValueStyle}>
                 {format(couple.linkedAt, 'MMM d, yyyy')}
               </Text>
@@ -157,7 +159,7 @@ export function PartnershipSection({
             disabled={disconnectPartner.isPending}
           >
             <Text style={dangerTextStyle}>
-              {disconnectPartner.isPending ? 'Disconnecting...' : 'Disconnect partner'}
+              {disconnectPartner.isPending ? t('partnership.disconnecting') : t('partnership.disconnectPartner')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -169,15 +171,15 @@ export function PartnershipSection({
   if (pendingInvite) {
     return (
       <>
-        <Text style={sectionTitleStyle}>PARTNERSHIP</Text>
+        <Text style={sectionTitleStyle}>{t('partnership.title')}</Text>
         <View style={sectionStyle}>
           <View style={rowStyle}>
-            <Text style={rowLabelStyle}>Invite code</Text>
+            <Text style={rowLabelStyle}>{t('partnership.inviteCode')}</Text>
             <Text style={[rowValueStyle, styles.codeText]}>{pendingInvite.code}</Text>
           </View>
           <TouchableOpacity style={rowStyle} onPress={handleShareInvite}>
-            <Text style={rowLabelStyle}>Share invite</Text>
-            <Text style={styles.actionText}>Share</Text>
+            <Text style={rowLabelStyle}>{t('partnership.shareInvite')}</Text>
+            <Text style={styles.actionText}>{t('partnership.share')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[rowStyle, lastRowStyle]}
@@ -185,7 +187,7 @@ export function PartnershipSection({
             disabled={cancelInvite.isPending}
           >
             <Text style={dangerTextStyle}>
-              {cancelInvite.isPending ? 'Cancelling...' : 'Cancel invite'}
+              {cancelInvite.isPending ? t('partnership.cancelling') : t('partnership.cancelInvite')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -196,7 +198,7 @@ export function PartnershipSection({
   // State 3: No partner, no invite
   return (
     <>
-      <Text style={sectionTitleStyle}>PARTNERSHIP</Text>
+      <Text style={sectionTitleStyle}>{t('partnership.title')}</Text>
       <View style={sectionStyle}>
         <TouchableOpacity
           style={[rowStyle, lastRowStyle]}
@@ -204,7 +206,7 @@ export function PartnershipSection({
           disabled={createInvite.isPending}
         >
           <Text style={rowLabelStyle}>
-            {createInvite.isPending ? 'Creating invite...' : 'Invite partner'}
+            {createInvite.isPending ? t('partnership.creatingInvite') : t('partnership.invitePartner')}
           </Text>
           <Text style={styles.actionText}>+</Text>
         </TouchableOpacity>

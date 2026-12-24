@@ -120,6 +120,11 @@ describe('every flagged-off route is guarded', () => {
     'resources.tsx': 'resources',
     'date-nights.tsx': 'dateNights',
     'coaching.tsx': 'coaching',
+    'morning-checkin.tsx': 'engines',
+    'evening-reflection.tsx': 'engines',
+    'surprise-mission.tsx': 'engines',
+    'partner-guess.tsx': 'engines',
+    'todays-spark.tsx': 'engines',
   };
 
   const appDir = path.join(__dirname, '..', '..', 'app', '(app)');

@@ -809,7 +809,7 @@ export default function TodayScreen() {
       }
     } catch (err) {
       logger.error('Error submitting response:', err);
-      Alert.alert('Could not save your response', 'Please check your connection and try again.');
+      Alert.alert(t('today.saveErrorTitle'), t('today.saveErrorBody'));
     }
   };
 
@@ -834,7 +834,7 @@ export default function TodayScreen() {
       }
     } catch (err) {
       logger.error('Error submitting score:', err);
-      Alert.alert('Could not save your response', 'Please check your connection and try again.');
+      Alert.alert(t('today.saveErrorTitle'), t('today.saveErrorBody'));
     }
   };
 

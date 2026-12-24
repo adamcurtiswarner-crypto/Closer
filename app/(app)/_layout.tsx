@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Tabs, Redirect } from 'expo-router';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Icon } from '@/components';
@@ -14,6 +15,7 @@ export const unstable_settings = {
 };
 
 function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
   // Filter to only tabs that have an icon defined (hidden tabs use href:null and have no icon)
   const visibleRoutes = useMemo(
     () =>
@@ -33,7 +35,12 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   }, [state.index, state.routes, visibleRoutes]);
 
   return (
-    <View style={customTabBarStyles.container}>
+    <View
+      style={[
+        customTabBarStyles.container,
+        { paddingBottom: Math.max(insets.bottom, spacing.sm) },
+      ]}
+    >
       <View style={customTabBarStyles.tabRow}>
         {visibleRoutes.map((route: any, index: number) => {
           const { options } = descriptors[route.key];
@@ -64,9 +71,9 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           return (
             <TouchableOpacity
               key={route.key}
-              accessibilityRole="button"
+              accessibilityRole="tab"
               accessibilityState={isFocused ? { selected: true } : {}}
-              accessibilityLabel={options.tabBarAccessibilityLabel}
+              accessibilityLabel={options.tabBarAccessibilityLabel ?? String(label)}
               testID={options.tabBarButtonTestID}
               onPress={onPress}
               onLongPress={onLongPress}
@@ -85,7 +92,6 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
                   customTabBarStyles.label,
                   { color },
                 ]}
-                maxFontSizeMultiplier={1.4}
               >
                 {label}
               </Text>
@@ -149,6 +155,7 @@ export default function AppLayout() {
         name="today"
         options={{
           title: 'Today',
+          tabBarAccessibilityLabel: 'Today',
           tabBarIcon: ({ focused, color }) => (
             <Icon name="flame" size="md" color={color} weight={focused ? 'fill' : 'light'} />
           ),
@@ -216,6 +223,7 @@ export default function AppLayout() {
           FEATURES.explore
             ? {
                 title: 'Explore',
+                tabBarAccessibilityLabel: 'Explore',
                 tabBarIcon: ({ focused, color }) => (
                   <Icon name="compass" size="md" color={color} weight={focused ? 'fill' : 'light'} />
                 ),
@@ -233,6 +241,7 @@ export default function AppLayout() {
           FEATURES.usView
             ? {
                 title: 'Us',
+                tabBarAccessibilityLabel: 'Us',
                 tabBarIcon: ({ focused, color }) => (
                   <Icon name="heart-half" size="md" color={color} weight={focused ? 'fill' : 'light'} />
                 ),
@@ -292,6 +301,7 @@ export default function AppLayout() {
         name="settings"
         options={{
           title: 'Profile',
+          tabBarAccessibilityLabel: 'Profile',
           tabBarIcon: ({ focused, color }) => (
             <Icon name="gear" size="md" color={color} weight={focused ? 'fill' : 'light'} />
           ),
@@ -308,7 +318,7 @@ const customTabBarStyles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border.default,
     paddingTop: spacing.sm,
-    height: 85,
+    minHeight: 56,
   },
   tabRow: {
     flexDirection: 'row',

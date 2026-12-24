@@ -98,7 +98,7 @@ export function FollowUpSource({ parentAssignmentId, partnerName }: FollowUpSour
         style={styles.strip}
         testID="follow-up-source-toggle"
       >
-        <Text style={styles.stripLabel} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+        <Text style={styles.stripLabel}>
           {stripLabel}
         </Text>
 
@@ -194,6 +194,7 @@ const styles = StyleSheet.create({
   stripLabel: {
     ...typography.eyebrow,
     color: colors.text.secondary,
+    flex: 1,
   },
   caretClosed: {
     transform: [{ rotate: '0deg' }],

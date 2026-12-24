@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import * as Sentry from '@sentry/react-native';
+import { colors } from '@/config/theme';
 
 interface Props {
   children: ReactNode;
@@ -60,19 +61,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: '#F5F2EE',
+    backgroundColor: colors.surface.background,
   },
   title: {
     fontSize: 20,
     fontWeight: '600',
     fontFamily: 'Nunito-Black',
-    color: '#1E1E2E',
+    color: colors.text.primary,
     marginBottom: 8,
   },
   message: {
     fontSize: 14,
     fontFamily: 'Nunito-Regular',
-    color: '#6B6B7A',
+    color: colors.text.secondary,
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -80,11 +81,11 @@ const styles = StyleSheet.create({
   button: {
     paddingVertical: 12,
     paddingHorizontal: 24,
-    backgroundColor: '#D4522A',
+    backgroundColor: colors.accent.primary,
     borderRadius: 12,
   },
   buttonText: {
-    color: '#ffffff',
+    color: colors.text.inverse,
     fontWeight: '600',
     fontFamily: 'Nunito-Bold',
     fontSize: 15,

@@ -391,7 +391,7 @@ describe('daily prompts are untouched', () => {
       USER_B,
       {
         title: 'Alex',
-        body: "answered today's prompt. Your turn — takes 2 minutes.",
+        body: "answered today's prompt. Your turn — takes about two minutes.",
       },
       { type: 'partner_responded' }
     );

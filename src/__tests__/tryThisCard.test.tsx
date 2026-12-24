@@ -48,6 +48,20 @@ jest.mock('@/hooks/usePersonalize', () => ({
   usePersonalize: () => (text: string) => text,
 }));
 
+jest.mock('react-i18next', () => {
+  const en = require('../i18n/locales/en.json');
+  const lookup = (key: string): unknown =>
+    key.split('.').reduce<any>((obj, part) => (obj ? obj[part] : undefined), en);
+  return {
+    useTranslation: () => ({
+      t: (key: string) => {
+        const value = lookup(key);
+        return typeof value === 'string' ? value : key;
+      },
+    }),
+  };
+});
+
 import { TryThisCard } from '@/components/TryThisCard';
 
 describe('pickDailyAction', () => {

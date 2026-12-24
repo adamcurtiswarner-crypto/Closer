@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { MorningCheckin } from '@components';
 import { useCheckIn } from '@hooks/useEngines';
 import { colors } from '@config/theme';
+import { featureRoute } from '@/components/featureRoute';
 
 const CHOICE_KEY_MAP: Record<string, string> = {
   'I need encouragement': 'encouragement',
@@ -12,7 +13,7 @@ const CHOICE_KEY_MAP: Record<string, string> = {
   'I need stability': 'stability',
 };
 
-export default function MorningCheckinScreen() {
+function MorningCheckinScreen() {
   const { submit, isSubmitting } = useCheckIn();
 
   const handleDone = async (choice: string) => {
@@ -38,3 +39,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.background,
   },
 });
+
+// engines is flagged off for v1. Hiding the tab hides the entrance; this
+// makes the route itself unreachable, so the screen never mounts and its
+// hooks never run. See src/components/featureRoute.tsx.
+export default featureRoute('engines', MorningCheckinScreen);

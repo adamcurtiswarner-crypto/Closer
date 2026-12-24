@@ -15,7 +15,7 @@ export const SUPPORT_EMAIL = 'support@stoke.llc';
 export function getShareMessage(code: string, inviterName?: string | null): string {
   const firstName = inviterName?.trim().split(/\s+/)[0];
   const link = buildInviteLink(code, firstName);
-  return `I want to try this with us — one question a day, we each answer privately, then see each other's. Takes about three minutes, and it's free for you. ${link}`;
+  return `I want to try this with us — one question a day, we each answer privately, then see each other's. Takes about two minutes, and it's free for you. ${link}`;
 }
 
 /**
