@@ -99,7 +99,7 @@ export default function ExploreScreen() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { isPremium, isLoading: premiumLoading } = useSubscription();
-  const { data: freeUsage } = useFreeUsage();
+  const { data: freeUsage, isError: freeUsageError } = useFreeUsage();
   const { data: partner } = usePartner();
   const partnerName = partner?.displayName || t('explore.partnerFallback');
   // Display-time only: {partner}/{me} tokens render with real first names here,
@@ -229,6 +229,7 @@ export default function ExploreScreen() {
       isPremium,
       isPremiumLoading: premiumLoading,
       exploreSendsThisMonth: freeUsage?.exploreSendsThisMonth,
+      usageUnavailable: freeUsageError,
     }).exploreSendLocked;
     if (!partnerAskedThis && sendLocked) {
       logEvent('gate_hit', { surface: 'explore_send' });

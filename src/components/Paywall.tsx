@@ -6,6 +6,7 @@ import {
   Modal,
   StyleSheet,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
@@ -47,7 +48,6 @@ const CTA_PILL_HEIGHT = 52;
 const MIN_TOUCH_TARGET = 44;
 
 const PREMIUM_FEATURES = [
-  { icon: 'flame' as const, key: 'paywall.features.daily' },
   { icon: 'lightbulb' as const, key: 'paywall.features.followUps' },
   { icon: 'heart-half' as const, key: 'paywall.features.usView' },
   { icon: 'compass' as const, key: 'paywall.features.categories' },
@@ -70,6 +70,9 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
   };
   const [selectedPlan, setSelectedPlan] = useState<PlanId>('annual');
   const [timedOut, setTimedOut] = useState(false);
+  const [purchaseInFlight, setPurchaseInFlight] = useState(false);
+  const [restoreInFlight, setRestoreInFlight] = useState(false);
+  const actionInFlight = purchaseInFlight || restoreInFlight;
 
   useEffect(() => {
     if (visible) {
@@ -111,6 +114,37 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
     void refreshOffering();
   };
 
+  const closeAfterSuccess = () => {
+    // Successful purchase/restore is not a dismiss — do not log
+    // paywall_dismissed. onClose still runs so pairing can advance.
+    onClose();
+    if (source === 'pairing_complete') {
+      router.replace('/(app)/today');
+    }
+  };
+
+  const handlePurchase = async () => {
+    if (!activePackage || actionInFlight) return;
+    setPurchaseInFlight(true);
+    try {
+      const succeeded = await purchase(activePackage);
+      if (succeeded) closeAfterSuccess();
+    } finally {
+      setPurchaseInFlight(false);
+    }
+  };
+
+  const handleRestore = async () => {
+    if (actionInFlight) return;
+    setRestoreInFlight(true);
+    try {
+      const succeeded = await restore();
+      if (succeeded) closeAfterSuccess();
+    } finally {
+      setRestoreInFlight(false);
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -120,6 +154,12 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
     >
       <View style={styles.overlay}>
         <View style={styles.sheet}>
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetContent}
+            keyboardShouldPersistTaps="handled"
+            testID="paywall-scroll"
+          >
           {/* Hero title block — full-bleed coral with tone-on-tone shapes */}
           <View style={styles.headerArea}>
             <ToneShapes variant="coral" />
@@ -129,13 +169,16 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
             >
               {t('paywall.title')}
             </Animated.Text>
-            <Animated.Text
-              entering={FadeIn.duration(400)}
-              style={styles.subtitle}
-            >
-              {t('paywall.subtitle')}
-            </Animated.Text>
           </View>
+
+          {/* Subtitle sits on the white sheet body (text.secondary, 5.24:1)
+              rather than white@0.72 on coral (2.88:1). */}
+          <Animated.Text
+            entering={FadeIn.duration(400)}
+            style={styles.subtitle}
+          >
+            {t('paywall.subtitle')}
+          </Animated.Text>
 
           <View style={styles.featureList}>
             {PREMIUM_FEATURES.map((feature, index) => (
@@ -215,13 +258,16 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
                   <TouchableOpacity
                     style={[
                       styles.ctaButton,
-                      (!activePackage || isLoading) && styles.disabled,
+                      (!activePackage || isLoading || actionInFlight) && styles.disabled,
                     ]}
-                    onPress={() => activePackage && purchase(activePackage)}
-                    disabled={!activePackage || isLoading}
+                    onPress={() => {
+                      void handlePurchase();
+                    }}
+                    disabled={!activePackage || isLoading || actionInFlight}
                     accessibilityRole="button"
+                    testID="paywall-cta"
                   >
-                    {isLoading ? (
+                    {isLoading || purchaseInFlight ? (
                       <ActivityIndicator color={colors.text.inverse} />
                     ) : (
                       <Text style={styles.ctaText} maxFontSizeMultiplier={1.4}>
@@ -243,10 +289,18 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
 
           <TouchableOpacity
             style={styles.restoreButton}
-            onPress={restore}
+            onPress={() => {
+              void handleRestore();
+            }}
+            disabled={actionInFlight}
             accessibilityRole="button"
+            testID="paywall-restore"
           >
-            <Text style={styles.restoreText}>{t('paywall.restore')}</Text>
+            {restoreInFlight ? (
+              <ActivityIndicator color={colors.text.secondary} />
+            ) : (
+              <Text style={styles.restoreText}>{t('paywall.restore')}</Text>
+            )}
           </TouchableOpacity>
 
           {/* 3.1.2: auto-renewal disclosure + tappable legal links */}
@@ -275,9 +329,11 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
             style={styles.closeButton}
             onPress={handleDismiss}
             accessibilityRole="button"
+            disabled={actionInFlight}
           >
             <Text style={styles.closeText}>{t('paywall.notNow')}</Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -295,6 +351,12 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.hero,
     borderTopRightRadius: radius.hero,
     overflow: 'hidden',
+    maxHeight: '92%',
+  },
+  sheetScroll: {
+    flexGrow: 0,
+  },
+  sheetContent: {
     paddingBottom: spacing.xl,
   },
   // Hero title block — full-bleed coral card
@@ -312,9 +374,10 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     ...typography.bodySm,
-    color: colors.onDark.body,
+    color: colors.text.secondary,
     textAlign: 'center',
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
   featureList: {
     paddingHorizontal: spacing.lg,

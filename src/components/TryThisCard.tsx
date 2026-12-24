@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { Icon } from './Icon';
 import { useAuth } from '@/hooks/useAuth';
@@ -26,12 +26,48 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
   const { user } = useAuth();
   const personalize = usePersonalize();
   const [feedback, setFeedback] = useState<'landed' | 'missed' | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
   const action = pickDailyAction(partnerLoveLanguage);
   const personalizedText = personalize(action.text);
   const typeLabel = TYPE_LABELS[action.type] || action.type;
 
+  // Create-only rules (`allow update: if false`) mean a remount that forgets
+  // today's tap will hit PERMISSION_DENIED on the next write. Hydrate the
+  // existing doc so the card restores the prior answer instead of rewriting.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrate() {
+      if (!user?.coupleId || !user?.id) {
+        if (!cancelled) setHydrated(true);
+        return;
+      }
+      try {
+        const today = todayLocalISO();
+        const snap = await getDoc(
+          doc(db, 'couples', user.coupleId, 'action_feedback', `${today}_${user.id}`)
+        );
+        if (cancelled) return;
+        const result = snap.exists() ? snap.data()?.result : null;
+        if (result === 'landed' || result === 'missed') {
+          setFeedback(result);
+        }
+      } catch (error) {
+        logger.reportQueryDenied('TryThisCard.hydrate', error);
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    }
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.coupleId, user?.id]);
+
   const handleFeedback = async (result: 'landed' | 'missed') => {
+    if (feedback !== null) return;
     setFeedback(result);
     logEvent('daily_action_feedback', {
       action_id: action.id,
@@ -59,10 +95,9 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
         );
       } catch (error) {
         // The rule is create-only (`allow update: if false`), so changing
-        // the answer for the same day is denied by design. Previously this
-        // was an empty catch, so a denial was indistinguishable from a
-        // write — the exact write-only-sink shape that hid three outages.
-        // The tap stays acknowledged in the UI; the failure is reported.
+        // the answer for the same day is denied by design. Hydration on
+        // mount is the primary guard; this catch still reports a denial
+        // if a race writes twice. The tap stays acknowledged in the UI.
         logger.reportQueryDenied('TryThisCard.feedback', error);
       }
     }
@@ -85,7 +120,9 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
       <Text style={styles.actionText}>{personalizedText}</Text>
 
       {/* Feedback buttons */}
-      {feedback === null ? (
+      {!hydrated ? (
+        <View style={styles.feedbackDone} />
+      ) : feedback === null ? (
         <Animated.View entering={FadeIn.duration(300)} style={styles.feedbackRow}>
           <TouchableOpacity
             style={styles.feedbackButton}

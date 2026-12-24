@@ -47,7 +47,7 @@ export default function TermsOfServiceScreen() {
         </Section>
 
         <Section title="3. How Stoke Works">
-          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from 12 categories, react to answers with emoji, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Hearth and shows alignment trends in the Us view. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
+          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from six collections, react to answers, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Us view and shows alignment trends there. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
         </Section>
 
         <Section title="4. Partner Connections">

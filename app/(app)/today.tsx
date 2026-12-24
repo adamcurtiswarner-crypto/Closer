@@ -242,7 +242,7 @@ export default function TodayScreen() {
   const { hasPendingCheckIn, submitCheckIn, dismissCheckIn } = useCheckIn();
   const { latestInsight, dismissInsight, markActedOn } = useCoachingInsight();
   const { isPremium, isLoading: premiumLoading } = useSubscription();
-  const { data: freeUsage } = useFreeUsage();
+  const { data: freeUsage, isError: freeUsageError } = useFreeUsage();
   const { t } = useTranslation();
 
   const skipFollowUp = useSkipFollowUp();
@@ -431,6 +431,7 @@ export default function TodayScreen() {
     isPremiumLoading: premiumLoading,
     followUpsCompleted: freeUsage?.followUpsCompleted,
     exploreSendsThisMonth: freeUsage?.exploreSendsThisMonth,
+    usageUnavailable: freeUsageError,
   });
   const followUpLocked = isFollowUp && gates.followUpLocked;
 

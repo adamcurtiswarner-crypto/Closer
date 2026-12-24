@@ -15,13 +15,15 @@
  */
 
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { pickDailyAction, TOTAL_ACTIONS } from '@/utils/dailyActions';
 
 const mockSetDoc = jest.fn();
+const mockGetDoc = jest.fn();
 const mockDoc = jest.fn((...args: unknown[]) => ({ __path: args.slice(1).join('/') }));
 jest.mock('firebase/firestore', () => ({
   doc: (...args: unknown[]) => mockDoc(...args),
+  getDoc: (...args: unknown[]) => mockGetDoc(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   serverTimestamp: () => ({ __op: 'serverTimestamp' }),
 }));
@@ -96,35 +98,47 @@ describe('TryThisCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSetDoc.mockResolvedValue(undefined);
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => undefined });
   });
 
-  it('renders an action even when the partner love language is unrecognised', () => {
+  async function flushHydration() {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  async function renderCard(loveLanguage: string | null = 'quality_time') {
+    const view = render(<TryThisCard partnerLoveLanguage={loveLanguage} />);
+    await flushHydration();
+    expect(view.queryByLabelText('It landed')).toBeTruthy();
+    return view;
+  }
+
+  it('renders an action even when the partner love language is unrecognised', async () => {
     // Would previously throw on action.text and take the whole app down
     // through the root ErrorBoundary.
-    expect(() => render(<TryThisCard partnerLoveLanguage="bogus_value" />)).not.toThrow();
+    await expect(renderCard('bogus_value')).resolves.toBeTruthy();
   });
 
   it('keys the feedback document on the device-local day, not UTC', async () => {
     // 2026-11-14 at 21:30 US/Eastern is already 2026-11-15 in UTC.
-    jest.useFakeTimers().setSystemTime(new Date(2026, 10, 14, 21, 30, 0));
+    jest.setSystemTime(new Date(2026, 10, 14, 21, 30, 0));
 
-    const { getByLabelText } = render(<TryThisCard partnerLoveLanguage="quality_time" />);
+    const { getByLabelText } = await renderCard();
     await act(async () => {
       fireEvent.press(getByLabelText('It landed'));
     });
 
     expect(mockDoc).toHaveBeenCalled();
-    const path = mockDoc.mock.calls[0].slice(1).join('/');
+    const path = mockDoc.mock.calls[mockDoc.mock.calls.length - 1].slice(1).join('/');
     expect(path).toBe('couples/couple-1/action_feedback/2026-11-14_user-1');
     expect(path).not.toContain('2026-11-15');
-
-    jest.useRealTimers();
   });
 
   it('reports a denied write instead of swallowing it', async () => {
     mockSetDoc.mockRejectedValue(new Error('permission-denied'));
 
-    const { getByLabelText } = render(<TryThisCard partnerLoveLanguage="quality_time" />);
+    const { getByLabelText } = await renderCard();
     await act(async () => {
       fireEvent.press(getByLabelText('It landed'));
     });
@@ -136,9 +150,7 @@ describe('TryThisCard', () => {
   });
 
   it('acknowledges the tap without promising a learning loop that does not exist', async () => {
-    const { getByLabelText, getByText, queryByText } = render(
-      <TryThisCard partnerLoveLanguage="quality_time" />
-    );
+    const { getByLabelText, getByText, queryByText } = await renderCard();
     await act(async () => {
       fireEvent.press(getByLabelText('It landed'));
     });
@@ -148,7 +160,7 @@ describe('TryThisCard', () => {
   });
 
   it('logs the feedback event with a typed event name', async () => {
-    const { getByLabelText } = render(<TryThisCard partnerLoveLanguage="quality_time" />);
+    const { getByLabelText } = await renderCard();
     await act(async () => {
       fireEvent.press(getByLabelText('Not this time'));
     });
@@ -157,5 +169,21 @@ describe('TryThisCard', () => {
       'daily_action_feedback',
       expect.objectContaining({ result: 'missed' })
     );
+  });
+
+  it('hydrates today\'s stored feedback so a remount does not rewrite the create-only doc', async () => {
+    mockGetDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ result: 'landed' }),
+    });
+
+    const { getByText, queryByLabelText } = render(
+      <TryThisCard partnerLoveLanguage="quality_time" />
+    );
+    await flushHydration();
+
+    expect(getByText('Noted.')).toBeTruthy();
+    expect(queryByLabelText('It landed')).toBeNull();
+    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

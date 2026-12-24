@@ -22,11 +22,6 @@
 //     - Hearth history (pre-current-month) and trends
 //     - Us view alignment map, movement, and reaction signals
 //
-//   Trial progressive unlock (21 days):
-//     - Days 1-7: full premium
-//     - Days 8-14: follow-ups limited to 3/week
-//     - Days 15-21: follow-ups limited to 1/week, Us view grays after viewing
-//
 // These functions are pure so the gate map is unit-testable without
 // rendering. Entitlement (couple-scoped) comes from useSubscription.
 
@@ -47,6 +42,11 @@ export interface PremiumGateInput {
   followUpsCompleted?: number;
   /** Explore sends initiated by this couple in the current calendar month. */
   exploreSendsThisMonth?: number;
+  /**
+   * True when the free-usage queries failed. Missing counts must not be
+   * treated as zero — that would silently grant unlimited free usage.
+   */
+  usageUnavailable?: boolean;
 }
 
 export interface PremiumGateMap {
@@ -87,15 +87,20 @@ export function premiumGates(input: PremiumGateInput): PremiumGateMap {
 
   // Follow-up taste: free users get FREE_FOLLOW_UP_TASTE before the gate
   // closes. Once they have completed that many, the gate is locked.
+  const usageUnavailable = input.usageUnavailable ?? false;
   const followUpsUsed = input.followUpsCompleted ?? 0;
-  const freeFollowUpsRemaining = Math.max(0, FREE_FOLLOW_UP_TASTE - followUpsUsed);
-  const followUpLocked = locked && freeFollowUpsRemaining === 0;
+  const freeFollowUpsRemaining = usageUnavailable
+    ? 0
+    : Math.max(0, FREE_FOLLOW_UP_TASTE - followUpsUsed);
+  const followUpLocked = locked && (usageUnavailable || freeFollowUpsRemaining === 0);
 
   // Explore send limit: free users get FREE_EXPLORE_SENDS_PER_MONTH per
   // calendar month. The count resets at the start of each month.
   const exploreSendsUsed = input.exploreSendsThisMonth ?? 0;
-  const freeExploreSendsRemaining = Math.max(0, FREE_EXPLORE_SENDS_PER_MONTH - exploreSendsUsed);
-  const exploreSendLocked = locked && freeExploreSendsRemaining === 0;
+  const freeExploreSendsRemaining = usageUnavailable
+    ? 0
+    : Math.max(0, FREE_EXPLORE_SENDS_PER_MONTH - exploreSendsUsed);
+  const exploreSendLocked = locked && (usageUnavailable || freeExploreSendsRemaining === 0);
 
   return {
     dailyPromptLocked: false,

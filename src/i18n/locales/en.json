@@ -437,13 +437,12 @@
   },
   "paywall": {
     "title": "Stoke Premium",
-    "subtitle": "Less than one therapy session per year. For both of you.",
+    "subtitle": "More room for the conversation, for both of you.",
     "features": {
-      "daily": "A new question for the two of you, every day",
       "followUps": "Unlimited follow-ups that go deeper when it matters",
       "usView": "Your alignment map — where you are close, where you differ",
       "categories": "Send each other questions from any category",
-      "history": "Your full relationship history, trends, and insights",
+      "history": "Your full history and trends",
       "privacy": "Private between you two, always"
     },
     "plans": {
@@ -463,7 +462,7 @@
     "termsLink": "Terms of Service",
     "privacyLink": "Privacy Policy",
     "notNow": "Not now",
-    "therapyAnchor": "One year of Stoke costs less than a single couples therapy session.",
+    "therapyAnchor": "The annual plan includes a 14-day free trial.",
     "ctaNoTrial": "Start Premium",
     "ctaSublineNoTrial": "{{price}}, cancel anytime"
   },
