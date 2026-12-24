@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
@@ -20,7 +20,8 @@ import { HearthRevealSheet } from '@/components/HearthRevealSheet';
 import { HearthTalkSheet } from '@/components/HearthTalkSheet';
 import { HearthCategoryDetail } from '@/components/HearthCategoryDetail';
 import { logEvent } from '@/services/analytics';
-import { colors } from '@/config/theme';
+import { Skeleton } from '@/components/Skeleton';
+import { colors, spacing } from '@/config/theme';
 
 /**
  * One dimension, in full: its trend and every answer behind it.
@@ -111,8 +112,21 @@ export default function HearthScreen() {
     logEvent('hearth_reveal_opened', { assignment_id: completion.id });
   };
 
-  if (!detailCategory || isLoading) {
+  if (!detailCategory) {
     return <SafeAreaView style={styles.container} testID="hearth-detail-empty" />;
+  }
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container} testID="hearth-detail-loading">
+        <View style={styles.loadingWrap}>
+          <Skeleton width={120} height={12} style={{ marginBottom: spacing.sm }} />
+          <Skeleton width="80%" height={22} style={{ marginBottom: spacing.md }} />
+          <Skeleton height={72} borderRadius={16} style={{ marginBottom: spacing.smd }} />
+          <Skeleton height={72} borderRadius={16} />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -159,5 +173,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surface.background,
+  },
+  loadingWrap: {
+    padding: spacing.screen,
+    paddingTop: spacing.xl,
   },
 });

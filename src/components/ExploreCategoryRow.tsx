@@ -1,33 +1,37 @@
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { PROMPT_CATEGORIES } from '@/config/promptCategories';
+import { useTranslation } from 'react-i18next';
+import { EXPLORE_COLLECTIONS } from '@/config/exploreCollections';
 import { Icon } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@config/theme';
 import { logEvent } from '@/services/analytics';
 
 export function ExploreCategoryRow() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>Explore prompts</Text>
+      <Text style={styles.heading}>{t('explore.promptsHeading')}</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
       >
-        {PROMPT_CATEGORIES.map((cat) => (
+        {EXPLORE_COLLECTIONS.map((coll) => (
           <Pressable
-            key={cat.type}
+            key={coll.id}
             style={styles.chip}
             onPress={() => {
-              logEvent('explore_category_tapped', { category: cat.type });
-              router.push(`/(app)/explore?category=${cat.type}`);
+              logEvent('explore_category_tapped', { collection: coll.id });
+              router.push(`/(app)/explore?collection=${coll.id}`);
             }}
+            accessibilityRole="button"
+            accessibilityLabel={coll.label}
           >
-            <Icon name={cat.icon} size={18} color={colors.accent.primary} />
-            <Text style={styles.chipLabel}>{cat.label}</Text>
+            <Icon name={coll.icon} size={18} color={colors.accent.primary} />
+            <Text style={styles.chipLabel}>{coll.label}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -47,6 +51,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.smd,
     borderRadius: radius.pill,

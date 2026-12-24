@@ -591,4 +591,15 @@ describe('ExploreScreen states', () => {
       );
     });
   });
+
+  describe('collection query param', () => {
+    it('selects the routed collection chip', () => {
+      mockSearchParams.mockReturnValue({ collection: 'fun_and_play' });
+      setQueries();
+      const { getByLabelText } = render(<ExploreScreen />);
+      expect(getByLabelText('Fun and Play').props.accessibilityState).toEqual({
+        selected: true,
+      });
+    });
+  });
 });

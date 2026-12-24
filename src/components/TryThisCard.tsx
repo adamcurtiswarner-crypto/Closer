@@ -131,7 +131,7 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
             accessibilityRole="button"
             accessibilityLabel="It landed"
           >
-            <Icon name="heart" size="sm" color={colors.semantic.success} weight="bold" />
+            <Icon name="heart" size="sm" color={colors.semantic.successText} weight="bold" />
             <Text style={styles.feedbackLabel}>Landed</Text>
           </TouchableOpacity>
 
@@ -144,7 +144,7 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
             accessibilityRole="button"
             accessibilityLabel="Not this time"
           >
-            <Icon name="hourglass" size="sm" color={colors.text.muted} weight="light" />
+            <Icon name="hourglass" size="sm" color={colors.text.secondary} weight="light" />
             <Text style={styles.feedbackLabelMuted}>Not this time</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   },
   typeText: {
     ...typography.caption,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     fontFamily: 'Nunito-Bold',
     fontWeight: '700',
     fontSize: 9,
@@ -229,13 +229,13 @@ const styles = StyleSheet.create({
   },
   feedbackLabel: {
     ...typography.bodySm,
-    color: colors.semantic.success,
+    color: colors.semantic.successText,
     fontFamily: 'Nunito-SemiBold',
     fontWeight: '600',
   },
   feedbackLabelMuted: {
     ...typography.bodySm,
-    color: colors.text.muted,
+    color: colors.text.secondary,
   },
   feedbackDone: {
     borderTopWidth: StyleSheet.hairlineWidth,

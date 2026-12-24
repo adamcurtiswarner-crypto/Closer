@@ -209,8 +209,9 @@ describe('UsScreen', () => {
 
   it('locks the grid for free couples with gate CTA', () => {
     mockUseSubscription.mockReturnValue({ isPremium: false, isLoading: false });
-    const { getByText, getByTestId } = render(<UsScreen />);
-    expect(getByText('Your dimensions are building')).toBeTruthy();
+    const { getByText, getAllByText, getByTestId } = render(<UsScreen />);
+    expect(getByText('See where you are close and where you differ.')).toBeTruthy();
+    expect(getAllByText('The full picture is part of Stoke Premium').length).toBeGreaterThan(0);
     expect(getByTestId('us-gate-cta')).toBeTruthy();
     expect(logEvent).toHaveBeenCalledWith('gate_hit', { surface: 'us_view' });
   });
@@ -220,5 +221,27 @@ describe('UsScreen', () => {
     const { getByText, queryByText } = render(<UsScreen />);
     expect(getByText('A few more days together')).toBeTruthy();
     expect(queryByText('The full picture is part of Stoke Premium')).toBeNull();
+  });
+
+  it('shows a loading skeleton while Hearth completions are loading', () => {
+    mockUseHearth.mockReturnValue({ data: [], isLoading: true, isError: false });
+    const { getByTestId, queryByText } = render(<UsScreen />);
+    expect(getByTestId('us-hearth-loading')).toBeTruthy();
+    expect(queryByText('A few more days together')).toBeNull();
+  });
+
+  it('shows a retryable error when Hearth completions fail to load', () => {
+    const refetch = jest.fn();
+    mockUseHearth.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      refetch,
+    });
+    const { getByTestId, getByText } = render(<UsScreen />);
+    expect(getByTestId('us-hearth-error')).toBeTruthy();
+    expect(getByText("This didn't load. Check your connection and try again.")).toBeTruthy();
+    fireEvent.press(getByText('Try again'));
+    expect(refetch).toHaveBeenCalled();
   });
 });

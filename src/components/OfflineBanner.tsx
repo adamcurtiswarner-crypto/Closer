@@ -56,7 +56,9 @@ export function OfflineBanner() {
       <Animated.View style={iconAnimatedStyle}>
         <Icon name="warning" size="sm" color={colors.semantic.neutral} weight="fill" />
       </Animated.View>
-      <Text style={styles.text}>{t('offline.banner')}</Text>
+      <Text style={styles.text} accessibilityLiveRegion="polite">
+        {t('offline.banner')}
+      </Text>
     </Animated.View>
   );
 }

@@ -1858,7 +1858,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.xl,
-    backgroundColor: colors.accent.primary,
+    backgroundColor: colors.accent.primaryButton,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1917,7 +1917,7 @@ const styles = StyleSheet.create({
   },
   typingText: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     fontStyle: 'italic',
   },
   waitingMessageRow: {
@@ -1941,7 +1941,7 @@ const styles = StyleSheet.create({
   },
   waitingCtaText: {
     ...typography.body,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   smallMoveCard: {
     backgroundColor: colors.surface.warmTint,
@@ -1971,7 +1971,7 @@ const styles = StyleSheet.create({
   },
   revealDone: {
     ...typography.body,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   revealScroll: {
     padding: spacing.screen,
@@ -1990,7 +1990,7 @@ const styles = StyleSheet.create({
   },
   revealRetryText: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     marginTop: spacing.xs,
   },
   // ─── Complete ───

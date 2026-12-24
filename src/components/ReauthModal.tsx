@@ -139,7 +139,11 @@ export function ReauthModal({ visible, onSuccess, onCancel }: ReauthModalProps) 
           <Text style={styles.title}>{t('settings.reauth.title')}</Text>
           <Text style={styles.subtitle}>{t('settings.reauth.subtitle')}</Text>
 
-          {error && <Text style={styles.error}>{error}</Text>}
+          {error && (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
 
           {providerId === 'password' && (
             <>
@@ -149,7 +153,8 @@ export function ReauthModal({ visible, onSuccess, onCancel }: ReauthModalProps) 
                 value={password}
                 onChangeText={setPassword}
                 placeholder={t('settings.reauth.password')}
-                placeholderTextColor={colors.border.default}
+                placeholderTextColor={colors.text.secondary}
+                accessibilityLabel={t('settings.reauth.password')}
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}

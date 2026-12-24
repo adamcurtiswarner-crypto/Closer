@@ -52,7 +52,7 @@ export function PartnershipSection({
         message: result.shareMessage,
       });
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to create invite');
+      Alert.alert('Could not create the invite', 'Check your connection and try again.');
     }
   };
 
@@ -81,7 +81,7 @@ export function PartnershipSection({
             try {
               await cancelInvite.mutateAsync();
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Failed to cancel invite');
+              Alert.alert('Could not cancel the invite', 'Check your connection and try again.');
             }
           },
         },
@@ -102,7 +102,7 @@ export function PartnershipSection({
             try {
               await disconnectPartner.mutateAsync();
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Failed to disconnect');
+              Alert.alert('Could not disconnect', 'Check your connection and try again.');
             }
           },
         },

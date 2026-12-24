@@ -88,6 +88,7 @@ export default function YourWordsScreen() {
             onPress={() => router.back()}
             style={styles.backButton}
             accessibilityRole="button"
+            accessibilityLabel="Back"
             testID="your-words-back"
           >
             <Icon name="caret-left" size="md" color={colors.text.primary} />

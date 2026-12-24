@@ -37,7 +37,7 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     );
     expect(getByText('Something went wrong')).toBeTruthy();
-    expect(getByText('Test error')).toBeTruthy();
+    expect(getByText('Something went wrong on this screen. Try again.')).toBeTruthy();
     expect(getByText('Try Again')).toBeTruthy();
   });
 

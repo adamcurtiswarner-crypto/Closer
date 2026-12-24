@@ -37,6 +37,12 @@ export const colors = {
   // Accent
   accent: {
     primary: '#D4522A',
+    // Text-safe coral: 4.55:1 on warmTint, 4.51:1 on background, 5.04:1 on white.
+    // Use for body/caption copy. Keep `primary` for fills, icons, and large display type.
+    primaryText: '#C4431F',
+    // White-on-fill primary buttons. `#D4522A` is 4.17:1 with white at 12pt;
+    // `#B83E1E` is 5.61:1.
+    primaryButton: '#B83E1E',
     primaryLight: '#FDF1ED',
     secondary: '#3D2870',
     secondaryLight: '#F3ECF6',
@@ -59,6 +65,8 @@ export const colors = {
   // Semantic — warm-shifted family (same roles, warmer hues)
   semantic: {
     success: '#4E7E52',
+    // Text-safe success: 4.54:1 on warmTint `#FDF1ED` (success itself is 4.28:1).
+    successText: '#4A7A4E',
     successLight: '#EAF2EB',
     destructive: '#BA4234',
     destructiveLight: '#F9EDEB',

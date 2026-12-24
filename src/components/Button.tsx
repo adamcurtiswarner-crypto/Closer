@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   },
   // Variants
   primaryButton: {
-    backgroundColor: colors.accent.primary,
+    backgroundColor: colors.accent.primaryButton,
   },
   secondaryButton: {
     backgroundColor: colors.accent.primaryLight,
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     color: colors.text.inverse,
   },
   secondaryText: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   ghostText: {
     color: colors.text.secondary,

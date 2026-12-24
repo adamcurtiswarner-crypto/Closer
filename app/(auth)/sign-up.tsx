@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   termsLink: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     textDecorationLine: 'underline',
   },
   footer: {
@@ -212,6 +212,6 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
 });
