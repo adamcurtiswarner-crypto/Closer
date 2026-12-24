@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     ...typography.body,
   },
   optionLabelSelected: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   optionLabelDefault: {
     color: colors.text.primary,
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   optionDescriptionSelected: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   optionDescriptionDefault: {
     color: colors.text.secondary,

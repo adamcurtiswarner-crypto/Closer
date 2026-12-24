@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   },
   forgotText: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   submit: {
     marginTop: spacing.lg,
@@ -197,6 +197,6 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
 });

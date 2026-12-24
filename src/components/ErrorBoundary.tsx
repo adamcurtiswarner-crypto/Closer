@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import * as Sentry from '@sentry/react-native';
+import { colors } from '@/config/theme';
 
 interface Props {
   children: ReactNode;
@@ -40,8 +41,8 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <View style={styles.container}>
           <Text style={styles.title}>Something went wrong</Text>
-          <Text style={styles.message}>
-            {this.state.error?.message || 'An unexpected error occurred.'}
+          <Text style={styles.message} accessibilityLiveRegion="polite">
+            Something went wrong on this screen. Try again.
           </Text>
           <TouchableOpacity style={styles.button} onPress={this.handleRetry}>
             <Text style={styles.buttonText}>Try Again</Text>
@@ -80,7 +81,7 @@ const styles = StyleSheet.create({
   button: {
     paddingVertical: 12,
     paddingHorizontal: 24,
-    backgroundColor: '#D4522A',
+    backgroundColor: colors.accent.primaryButton,
     borderRadius: 12,
   },
   buttonText: {

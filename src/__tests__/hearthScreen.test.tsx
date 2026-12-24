@@ -53,6 +53,9 @@ jest.mock('@/config/firebase', () => ({
 
 jest.mock('@/services/analytics', () => ({ logEvent: jest.fn() }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/components/Skeleton', () => ({
+  Skeleton: () => null,
+}));
 jest.mock('@/components/HearthTalkSheet', () => ({ HearthTalkSheet: () => null }));
 jest.mock('@/components/Paywall', () => ({ Paywall: () => null }));
 
@@ -227,6 +230,15 @@ describe('the dimension route', () => {
 
     expect(mockReplace).toHaveBeenCalledWith('/(app)/us');
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('shows a loading skeleton while completions load', () => {
+    mockSearchParams.mockReturnValue({ category: 'communication' });
+    mockHearthQuery.mockReturnValue({ data: [], isLoading: true });
+
+    const { getByTestId } = render(<HearthScreen />);
+
+    expect(getByTestId('hearth-detail-loading')).toBeTruthy();
   });
 
   it('redirects to Us when opened without a category', () => {

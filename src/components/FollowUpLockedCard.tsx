@@ -113,6 +113,6 @@ const styles = StyleSheet.create({
   },
   premiumButtonText: {
     ...typography.btn,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
 });

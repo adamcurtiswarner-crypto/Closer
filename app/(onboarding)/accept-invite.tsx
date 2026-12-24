@@ -182,7 +182,7 @@ export default function AcceptInviteScreen() {
           <TextInput
             style={styles.codeInput}
             placeholder="ABC123"
-            placeholderTextColor={colors.border.default}
+            placeholderTextColor={colors.text.secondary}
             value={code}
             onChangeText={(text) => {
               setClipboardFilled(false);

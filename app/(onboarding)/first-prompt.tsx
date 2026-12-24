@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   responseLabel: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     ...typography.caption,
     marginBottom: spacing.sm,
   },

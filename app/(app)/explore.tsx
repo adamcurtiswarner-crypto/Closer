@@ -65,20 +65,33 @@ type ScreenMode = 'browse' | 'responding';
 export default function ExploreScreen() {
   const {
     category: initialCategory,
+    collection: initialCollection,
     assignmentId: paramAssignmentId,
     promptId: paramPromptId,
   } = useLocalSearchParams<{
     category?: string;
+    collection?: string;
     assignmentId?: string;
     promptId?: string;
   }>();
   const router = useRouter();
 
+  const routedCollection =
+    typeof initialCollection === 'string' && getCollectionById(initialCollection)
+      ? initialCollection
+      : null;
   const [selectedCollection, setSelectedCollection] = useState(
-    initialCategory ? null : EXPLORE_COLLECTIONS[0].id
+    initialCategory ? null : routedCollection ?? EXPLORE_COLLECTIONS[0].id
   );
   // Legacy: if routed with a category param (from Us grid tap), use category query
   const [selectedCategory, setSelectedCategory] = useState(initialCategory || null);
+
+  useEffect(() => {
+    if (typeof initialCollection === 'string' && getCollectionById(initialCollection)) {
+      setSelectedCollection(initialCollection);
+      setSelectedCategory(null);
+    }
+  }, [initialCollection]);
   const [mode, setMode] = useState<ScreenMode>('browse');
   const [activePrompt, setActivePrompt] = useState<ExplorePrompt | null>(null);
   const [activeAssignmentId, setActiveAssignmentId] = useState<string | null>(null);
@@ -247,10 +260,7 @@ export default function ExploreScreen() {
         setLinkNoticePromptId(prompt.id);
         return;
       }
-      Alert.alert(
-        t('explore.startErrorTitle'),
-        error instanceof Error && error.message ? error.message : t('explore.startErrorBody'),
-      );
+      Alert.alert(t('explore.startErrorTitle'), t('explore.startErrorBody'));
     }
   }
 
@@ -316,7 +326,7 @@ export default function ExploreScreen() {
                 <TextInput
                   style={styles.heroInput}
                   placeholder={t('explore.placeholder')}
-                  placeholderTextColor={colors.onDark.faint}
+                  placeholderTextColor={colors.onDark.muted}
                   multiline
                   textAlignVertical="top"
                   value={responseText}
@@ -415,6 +425,9 @@ export default function ExploreScreen() {
                 setSelectedCollection(coll.id);
                 setSelectedCategory(null);
               }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={coll.label}
             >
               <Icon
                 name={coll.icon}
@@ -545,6 +558,7 @@ export default function ExploreScreen() {
                             style={styles.respondButton}
                             onPress={() => handleStartPrompt(prompt)}
                             disabled={startExplore.isPending}
+                            accessibilityRole="button"
                           >
                             <Text style={styles.respondButtonText} maxFontSizeMultiplier={1.4}>
                               {t('explore.respond')}
@@ -556,6 +570,7 @@ export default function ExploreScreen() {
                           style={styles.respondButton}
                           onPress={() => handleStartPrompt(prompt)}
                           disabled={startExplore.isPending}
+                          accessibilityRole="button"
                         >
                           <Text style={styles.respondButtonText} maxFontSizeMultiplier={1.4}>
                             {t('explore.respond')}
@@ -592,7 +607,7 @@ export default function ExploreScreen() {
                         </View>
                       ) : responsesFailed ? (
                         <View style={styles.responsesSection}>
-                          <Text style={styles.responsesErrorText}>
+                          <Text style={styles.responsesErrorText} accessibilityLiveRegion="polite">
                             {t('explore.answersLoadFailed')}
                           </Text>
                           <TouchableOpacity
@@ -600,7 +615,7 @@ export default function ExploreScreen() {
                             accessibilityRole="button"
                             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                           >
-                            <Text style={styles.responsesRetryText}>{t('common.tryAgain')}</Text>
+                            <Text style={styles.responsesRetryText} accessibilityLiveRegion="polite">{t('common.tryAgain')}</Text>
                           </TouchableOpacity>
                         </View>
                       ) : viewingResponses ? (
@@ -676,7 +691,7 @@ export default function ExploreScreen() {
                 </View>
               ) : revealFailed ? (
                 <View style={styles.revealLoading}>
-                  <Text style={styles.responsesErrorText}>
+                  <Text style={styles.responsesErrorText} accessibilityLiveRegion="polite">
                     {t('explore.answersLoadFailed')}
                   </Text>
                   <TouchableOpacity
@@ -684,7 +699,7 @@ export default function ExploreScreen() {
                     accessibilityRole="button"
                     hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   >
-                    <Text style={styles.responsesRetryText}>{t('common.tryAgain')}</Text>
+                    <Text style={styles.responsesRetryText} accessibilityLiveRegion="polite">{t('common.tryAgain')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -759,6 +774,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,
@@ -777,7 +793,7 @@ const styles = StyleSheet.create({
     color: colors.text.inverse,
   },
   categoryChipLabelInactive: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
 
   // Selected category — ink mini-hero (the prompt-card design language)
@@ -864,7 +880,13 @@ const styles = StyleSheet.create({
   },
 
   // Status badges
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    minHeight: 44,
+  },
   statusText: {
     ...typography.caption,
   },
@@ -883,7 +905,7 @@ const styles = StyleSheet.create({
   },
   responsesRetryText: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     marginTop: spacing.xs,
   },
 
@@ -897,16 +919,18 @@ const styles = StyleSheet.create({
   },
   askedText: {
     ...typography.caption,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     flexShrink: 1,
   },
 
   // Respond button — coral pill, uppercase letterspaced label
   respondButton: {
-    backgroundColor: colors.accent.primary,
+    backgroundColor: colors.accent.primaryButton,
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,
+    justifyContent: 'center',
   },
   respondButtonText: {
     ...typography.btn,
@@ -949,7 +973,7 @@ const styles = StyleSheet.create({
   },
   revealDone: {
     ...typography.body,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   revealScroll: {
     padding: spacing.screen,

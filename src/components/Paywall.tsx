@@ -157,7 +157,9 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
 
           {plansFailed ? (
             <View style={styles.plansErrorBox} testID="paywall-error">
-              <Text style={styles.plansErrorText}>{t('paywall.plansError')}</Text>
+              <Text style={styles.plansErrorText} accessibilityLiveRegion="polite">
+                {t('paywall.plansError')}
+              </Text>
               <TouchableOpacity
                 style={styles.retryButton}
                 onPress={handleRetry}
@@ -187,6 +189,9 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
                   <TouchableOpacity
                     style={[styles.planCard, selectedPlan === 'annual' && styles.planCardSelected]}
                     onPress={() => setSelectedPlan('annual')}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: selectedPlan === 'annual' }}
+                    accessibilityLabel={annualPrice}
                   >
                     <Text style={styles.planBadge}>{t('paywall.plans.bestValue')}</Text>
                     <Text style={styles.planPrice}>{annualPrice}</Text>
@@ -195,6 +200,9 @@ export function Paywall({ visible, onClose, source = 'unspecified' }: PaywallPro
                   <TouchableOpacity
                     style={[styles.planCard, selectedPlan === 'monthly' && styles.planCardSelected]}
                     onPress={() => setSelectedPlan('monthly')}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: selectedPlan === 'monthly' }}
+                    accessibilityLabel={monthlyPrice}
                   >
                     <Text style={styles.planPrice}>{monthlyPrice}</Text>
                     <Text style={styles.planSubprice}>{t('paywall.plans.billedMonthly')}</Text>
@@ -371,7 +379,7 @@ const styles = StyleSheet.create({
   },
   planBadge: {
     ...typography.eyebrow,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     marginBottom: spacing.sm,
   },
   planPrice: {
@@ -405,7 +413,7 @@ const styles = StyleSheet.create({
   },
   retryText: {
     ...typography.bodySm,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   // CTA — full-width pill
   ctaButton: {

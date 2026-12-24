@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
   withDelay,
   withSequence,
+  ReduceMotion,
 } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
@@ -62,9 +63,9 @@ const FOOTER_FADE_MS = 500;
 /** Revisits (reveal already seen) render with flat fades and no haptics. */
 const REVISIT_FADE_MS = 200;
 
-const CARD_SPRING = { damping: 16, stiffness: 140 };
-const YOUR_SCORE_SPRING = { damping: 14, stiffness: 180 };
-const PARTNER_SCORE_SPRING = { damping: 12, stiffness: 160 }; // slight overshoot
+const CARD_SPRING = { damping: 16, stiffness: 140, reduceMotion: ReduceMotion.System };
+const YOUR_SCORE_SPRING = { damping: 14, stiffness: 180, reduceMotion: ReduceMotion.System };
+const PARTNER_SCORE_SPRING = { damping: 12, stiffness: 160, reduceMotion: ReduceMotion.System }; // slight overshoot
 
 interface CompletionMomentProps {
   promptText: string;
@@ -203,17 +204,44 @@ export function CompletionMoment({
 
       if (hasScores) {
         // t=500: YOUR score enters + Light haptic.
-        yourScoreOpacity.value = withDelay(REVEAL_T.YOUR_SCORE, withSpring(1, YOUR_SCORE_SPRING));
-        yourScoreTY.value = withDelay(REVEAL_T.YOUR_SCORE, withSpring(0, YOUR_SCORE_SPRING));
-        yourScoreScale.value = withDelay(REVEAL_T.YOUR_SCORE, withSpring(1, YOUR_SCORE_SPRING));
+        yourScoreOpacity.value = withDelay(
+          REVEAL_T.YOUR_SCORE,
+          withSpring(1, YOUR_SCORE_SPRING),
+          ReduceMotion.System
+        );
+        yourScoreTY.value = withDelay(
+          REVEAL_T.YOUR_SCORE,
+          withSpring(0, YOUR_SCORE_SPRING),
+          ReduceMotion.System
+        );
+        yourScoreScale.value = withDelay(
+          REVEAL_T.YOUR_SCORE,
+          withSpring(1, YOUR_SCORE_SPRING),
+          ReduceMotion.System
+        );
 
         // t=1300 (+extra hold on the first-ever reveal): the partner score
         // lands (identical for matching and divergent scores) + the only
         // Medium haptic in the whole day.
-        partnerScoreOpacity.value = withDelay(partnerBeat, withSpring(1, PARTNER_SCORE_SPRING));
-        partnerScoreTY.value = withDelay(partnerBeat, withSpring(0, PARTNER_SCORE_SPRING));
-        partnerScoreScale.value = withDelay(partnerBeat, withSpring(1, PARTNER_SCORE_SPRING));
-        placeholderOpacity.value = withDelay(partnerBeat, withTiming(0, { duration: 200 }));
+        partnerScoreOpacity.value = withDelay(
+          partnerBeat,
+          withSpring(1, PARTNER_SCORE_SPRING),
+          ReduceMotion.System
+        );
+        partnerScoreTY.value = withDelay(
+          partnerBeat,
+          withSpring(0, PARTNER_SCORE_SPRING),
+          ReduceMotion.System
+        );
+        partnerScoreScale.value = withDelay(
+          partnerBeat,
+          withSpring(1, PARTNER_SCORE_SPRING),
+          ReduceMotion.System
+        );
+        placeholderOpacity.value = withDelay(
+          partnerBeat,
+          withTiming(0, { duration: 200, reduceMotion: ReduceMotion.System })
+        );
         // Single quiet accent-bar pulse at the partner-score beat.
         accentOpacity.value = withDelay(
           partnerBeat,

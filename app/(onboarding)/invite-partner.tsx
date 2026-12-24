@@ -249,6 +249,8 @@ export default function InvitePartnerScreen() {
             <TouchableOpacity
               style={styles.haveCodeLink}
               onPress={() => router.push('/(onboarding)/accept-invite')}
+              accessibilityRole="button"
+              accessibilityLabel={t('onboarding.invitePartner.haveInviteCode')}
             >
               <Text style={styles.linkText}>
                 {t('onboarding.invitePartner.haveInviteCode')}
@@ -375,10 +377,12 @@ const styles = StyleSheet.create({
   },
   haveCodeLink: {
     marginTop: spacing.lg,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   linkText: {
     ...typography.body,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     textAlign: 'center',
   },
   skipLink: {
@@ -423,7 +427,7 @@ const styles = StyleSheet.create({
   },
   verifyNoticeLink: {
     ...typography.caption,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   verifyNoticeSent: {
     ...typography.caption,

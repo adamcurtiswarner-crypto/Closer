@@ -344,6 +344,7 @@
     "safetyText": "Stoke is not therapy or crisis support. If you feel unsafe in your relationship, please seek help.",
     "safetyLink": "National Domestic Violence Hotline",
     "errorUpdateFrequency": "Couldn't update your prompt frequency. Please try again.",
+    "errorUpdatePartnerNotify": "Couldn't update partner notifications. Please try again.",
     "partnerLoveLanguageNotSet": "They haven't picked theirs yet",
     "subscriptionWarning": "You have an active subscription",
     "subscriptionWarningBody": "Deleting your account will not cancel your subscription. You will continue to be charged unless you cancel it first.",
@@ -490,6 +491,7 @@
   "explore": {
     "eyebrow": "Browse by category",
     "title": "Explore",
+    "promptsHeading": "Explore prompts",
     "respond": "Respond",
     "waitingOn": "Waiting on {{name}}",
     "sealedLine": "Your answer is sealed until they respond.",
@@ -673,6 +675,7 @@
     "hearthTitle": "Your full history lives in Premium",
     "hearthBody": "This month glows right here, couch and all. Past months and your trends are kept for you in Premium.",
     "usViewLine": "The full picture is part of Stoke Premium",
+    "usViewHint": "See where you are close and where you differ.",
     "followUpTaste": "You've had a taste. Unlock unlimited follow-ups with Premium.",
     "exploreSendLimit": "You've used your {{count}} free questions this month.",
     "exploreSendsRemaining": "{{count}} free questions left this month",
@@ -732,6 +735,7 @@
     "notSet": "Not set yet",
     "emptyTitle": "A few more days together",
     "emptyBody": "Answer a few prompts and the picture will start to form.",
+    "loadError": "This didn't load. Check your connection and try again.",
     "cta": {
       "close_strong": "Protect this. Ask each other what's making it work.",
       "close_tender": "Check in here. A five-minute conversation goes a long way.",

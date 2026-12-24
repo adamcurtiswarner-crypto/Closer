@@ -58,7 +58,12 @@ export default function UsScreen() {
   const { data: couple } = useCouple();
   const { name: partnerName } = usePartnerName();
   const { data: partnerLoveLanguage } = usePartnerLoveLanguage();
-  const { data: completions = [] } = useHearth();
+  const {
+    data: completions = [],
+    isLoading: hearthLoading,
+    isError: hearthFailed,
+    refetch: refetchHearth,
+  } = useHearth();
   const { isPremium, isLoading: premiumLoading } = useSubscription();
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -129,6 +134,47 @@ export default function UsScreen() {
 
   if (!FEATURES.usView) return <Redirect href="/(app)/today" />;
   if (!user) return null;
+
+  if (hearthLoading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.scrollContent} testID="us-hearth-loading">
+          <Skeleton width={80} height={12} style={{ marginBottom: spacing.sm }} />
+          <Skeleton width={180} height={28} style={{ marginBottom: spacing.lg }} />
+          <View style={styles.card}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <View key={i} style={styles.alignmentRow}>
+                <View style={styles.alignmentInfo}>
+                  <Skeleton width={80} height={12} style={{ marginBottom: spacing.xs }} />
+                  <Skeleton width={180} height={16} />
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (hearthFailed) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.scrollContent} testID="us-hearth-error">
+          <Text style={styles.emptyBody} accessibilityLiveRegion="polite">
+            {t('us.loadError')}
+          </Text>
+          <TouchableOpacity
+            style={styles.premiumButton}
+            onPress={() => refetchHearth()}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.tryAgain')}
+          >
+            <Text style={styles.premiumButtonText}>{t('common.tryAgain')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const daysTogether = couple?.anniversaryDate
     ? Math.max(0, differenceInCalendarDays(new Date(), couple.anniversaryDate))
@@ -256,8 +302,8 @@ export default function UsScreen() {
                 push the Hearth home, which no longer exists. */}
             {queue.length > 0 && (
               <View style={styles.pulseItem}>
-                <Text style={[styles.pulseNumber, { color: colors.accent.primary }]}>{queue.length}</Text>
-                <Text style={[styles.pulseLabel, { color: colors.accent.primary }]}>waiting</Text>
+                <Text style={[styles.pulseNumber, { color: colors.accent.primaryText }]}>{queue.length}</Text>
+                <Text style={[styles.pulseLabel, { color: colors.accent.primaryText }]}>waiting</Text>
               </View>
             )}
           </Animated.View>
@@ -291,8 +337,8 @@ export default function UsScreen() {
         ) : locked ? (
           <Animated.View entering={FadeInUp.duration(400).delay(120)} style={styles.section}>
             <View style={styles.card}>
-              <Text style={styles.emptyTitle}>Your dimensions are building</Text>
-              <Text style={styles.emptyBody}>Unlock the full picture with Premium.</Text>
+              <Text style={styles.emptyTitle}>{t('gates.usViewLine')}</Text>
+              <Text style={styles.emptyBody}>{t('gates.usViewHint')}</Text>
             </View>
           </Animated.View>
         ) : (
@@ -382,7 +428,7 @@ export default function UsScreen() {
           </>
         )}
 
-        {/* Locked: quiet gate line + CTA under the blurred map */}
+        {/* Locked: quiet gate line + CTA under the map */}
         {locked && alignments.length > 0 && (
           <Animated.View entering={FadeIn.duration(400).delay(300)} style={styles.gateWrap}>
             <View style={styles.lockRow}>
@@ -701,7 +747,7 @@ const styles = StyleSheet.create({
   },
   premiumButtonText: {
     ...typography.btn,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   tendedLine: {
     ...typography.body,
@@ -751,7 +797,7 @@ const styles = StyleSheet.create({
   },
   tipLabel: {
     ...typography.caption,
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     fontSize: 10,
