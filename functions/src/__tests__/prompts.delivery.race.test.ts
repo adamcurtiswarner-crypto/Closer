@@ -129,6 +129,10 @@ jest.mock('../shared', () => {
     getEffectiveTone: () => 'solid',
     initializeDepthProgress: () => ({}),
     isActiveCouple,
+    isLiveCoupleMember: (
+      couple: Record<string, unknown> | null | undefined,
+      userId: string
+    ) => Array.isArray(couple?.member_ids) && (couple!.member_ids as unknown[]).includes(userId),
     notifyCoupleMembers,
     sendPushNotification,
     enforceRateLimit: jest.fn().mockResolvedValue(undefined),
@@ -148,10 +152,12 @@ import {
   dailyAssignmentId,
   isAlreadyExistsError,
   assignmentDateWindow,
+  triggerPromptDelivery,
 } from '../prompts';
 import * as shared from '../shared';
 
 const fft = functionsTest.default();
+const wrappedTrigger = fft.wrap(triggerPromptDelivery);
 
 const store = (shared as unknown as {
   __store: {
@@ -404,5 +410,34 @@ describe('deliverPromptToCouple — concurrent double-delivery race (P0)', () =>
     await expect(deliverPromptToCouple(COUPLE_ID, TZ)).rejects.toThrow('INTERNAL');
     // And no pushes went out for the failed delivery
     expect(sendPushNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('triggerPromptDelivery membership', () => {
+  it('delivers when the caller is on the live roster', async () => {
+    seedFreshCouple();
+    store.docs.set(`users/${USER_A}`, {
+      couple_id: COUPLE_ID,
+      timezone: TZ,
+    });
+
+    const result = await wrappedTrigger({}, { auth: { uid: USER_A } });
+    expect(result).toEqual({ success: true, coupleId: COUPLE_ID });
+  });
+
+  it('denies delivery when couple_id points at a couple the caller does not belong to', async () => {
+    seedFreshCouple();
+    store.docs.set(`users/${USER_A}`, {
+      couple_id: COUPLE_ID,
+      timezone: TZ,
+    });
+    store.docs.set(`couples/${COUPLE_ID}`, {
+      ...store.docs.get(`couples/${COUPLE_ID}`)!,
+      member_ids: [USER_B, 'someone-else'],
+    });
+
+    await expect(wrappedTrigger({}, { auth: { uid: USER_A } })).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
   });
 });

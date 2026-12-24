@@ -23,12 +23,23 @@ jest.mock('firebase-admin', () => {
     setCustomUserClaims: jest.fn().mockResolvedValue(undefined),
     deleteUser: jest.fn().mockResolvedValue(undefined),
   };
+  const deletedStoragePaths: string[] = [];
   const fileMock = { delete: jest.fn().mockResolvedValue(undefined) };
   return {
     initializeApp: jest.fn(),
     credential: { applicationDefault: jest.fn() },
     auth: () => authMock,
-    storage: () => ({ bucket: () => ({ file: () => fileMock }) }),
+    storage: () => ({
+      bucket: () => ({
+        file: (objectPath: string) => ({
+          delete: jest.fn().mockImplementation(async () => {
+            deletedStoragePaths.push(objectPath);
+          }),
+        }),
+      }),
+    }),
+    __deletedStoragePaths: deletedStoragePaths,
+    __fileMock: fileMock,
     firestore: Object.assign(jest.fn(), {
       FieldValue: {
         serverTimestamp: () => 'SERVER_TIMESTAMP',
@@ -129,6 +140,7 @@ jest.mock('../shared', () => {
     __store: { docs, writeLog },
     APP_NAME: 'Stoke',
     getWeekId: actual.getWeekId,
+    isLiveCoupleMember: actual.isLiveCoupleMember,
     enforceRateLimit: jest.fn().mockResolvedValue(undefined),
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
     logEvent: jest.fn().mockResolvedValue(undefined),
@@ -143,7 +155,13 @@ jest.mock('../shared', () => {
 });
 
 import * as admin from 'firebase-admin';
-import { unlinkCouple, deleteAccount, cleanupDeletedAccounts } from '../users';
+import {
+  unlinkCouple,
+  deleteAccount,
+  cleanupDeletedAccounts,
+  isChatStoragePathForCouple,
+  storagePathFromDownloadUrl,
+} from '../users';
 import * as shared from '../shared';
 
 const fft = functionsTest.default();
@@ -161,6 +179,9 @@ const store = (shared as unknown as {
 const authMock = (admin as unknown as {
   __authMock: { getUser: jest.Mock; setCustomUserClaims: jest.Mock; deleteUser: jest.Mock };
 }).__authMock;
+
+const deletedStoragePaths = (admin as unknown as { __deletedStoragePaths: string[] })
+  .__deletedStoragePaths;
 
 const sendPushNotification = shared.sendPushNotification as unknown as jest.Mock;
 const logEvent = shared.logEvent as unknown as jest.Mock;
@@ -190,6 +211,7 @@ function seedActiveCouple(): void {
 beforeEach(() => {
   store.docs.clear();
   store.writeLog.length = 0;
+  deletedStoragePaths.length = 0;
   jest.clearAllMocks();
   authMock.getUser.mockResolvedValue({ customClaims: { coupleId: COUPLE_ID } });
   authMock.setCustomUserClaims.mockResolvedValue(undefined);
@@ -485,5 +507,51 @@ describe('cleanupDeletedAccounts purge', () => {
 
     expect(store.docs.has(`users/${USER_A}`)).toBe(true);
     expect(store.docs.has('prompt_responses/resp-1')).toBe(true);
+  });
+
+  it('deletes chat images only under chat/{purgeCoupleId}/', async () => {
+    seedPurgeableUser();
+    store.docs.set(`couples/${COUPLE_ID}/messages/msg-1`, {
+      sender_id: USER_A,
+      text: 'secret chat',
+      image_url:
+        'https://firebasestorage.googleapis.com/v0/b/x/o/chat%2Fcouple-1%2Fok.jpg?alt=media&token=abc',
+    });
+
+    await wrappedCleanup({});
+
+    expect(deletedStoragePaths).toContain('chat/couple-1/ok.jpg');
+  });
+
+  it('skips Storage deletes whose path is outside the purge couple chat prefix', async () => {
+    seedPurgeableUser();
+    store.docs.set(`couples/${COUPLE_ID}/messages/msg-1`, {
+      sender_id: USER_A,
+      text: 'secret chat',
+      image_url:
+        'https://firebasestorage.googleapis.com/v0/b/x/o/chat%2Fvictim-couple%2Fsecret.jpg?alt=media&token=abc',
+    });
+
+    await wrappedCleanup({});
+
+    expect(deletedStoragePaths).not.toContain('chat/victim-couple/secret.jpg');
+    expect(store.docs.has(`couples/${COUPLE_ID}/messages/msg-1`)).toBe(false);
+  });
+});
+
+describe('cleanup Storage path guard', () => {
+  it('accepts only the expected chat prefix', () => {
+    expect(isChatStoragePathForCouple('chat/couple-1/ok.jpg', 'couple-1')).toBe(true);
+    expect(isChatStoragePathForCouple('chat/other/ok.jpg', 'couple-1')).toBe(false);
+    expect(isChatStoragePathForCouple('avatars/user-a/profile.jpg', 'couple-1')).toBe(false);
+    expect(isChatStoragePathForCouple('chat/couple-1/../other/x.jpg', 'couple-1')).toBe(false);
+  });
+
+  it('decodes a Firebase download URL to an object path', () => {
+    expect(
+      storagePathFromDownloadUrl(
+        'https://firebasestorage.googleapis.com/v0/b/x/o/chat%2Fcouple-1%2Fok.jpg?alt=media'
+      )
+    ).toBe('chat/couple-1/ok.jpg');
   });
 });

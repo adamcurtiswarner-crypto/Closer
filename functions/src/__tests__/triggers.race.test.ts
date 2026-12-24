@@ -379,3 +379,25 @@ describe('ordering (c): first-response path', () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 });
+
+describe('onResponseSubmitted couple binding', () => {
+  it('ignores a response whose couple_id does not match the assignment', async () => {
+    seedBaseDocs({});
+    const forged = {
+      ...makeResponse(USER_A, new Date('2026-07-30T12:00:00Z')),
+      couple_id: 'couple-forged',
+    };
+    seedResponseDoc('resp-forged', forged);
+
+    await wrapped(makeSnap(forged));
+
+    expect(store.docs.has(COMPLETION_PATH)).toBe(false);
+    expect(reportError).toHaveBeenCalledWith(
+      'onResponseSubmitted:couple-mismatch',
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({ responseCoupleId: 'couple-forged' }),
+      })
+    );
+  });
+});

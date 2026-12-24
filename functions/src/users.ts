@@ -1,6 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-import { db, APP_NAME, sendPushNotification, logEvent, reportError, runScheduled } from './shared';
+import { db, APP_NAME, sendPushNotification, logEvent, reportError, runScheduled, isLiveCoupleMember } from './shared';
 import { setCoupleClaim } from './invites';
 import { personalizeText } from './personalize';
 import {
@@ -251,10 +251,15 @@ export const cleanupDeletedAccounts = functions.pubsub
               const chatData = chatDoc.data();
               if (chatData.image_url) {
                 try {
-                  const bucket = admin.storage().bucket();
-                  const urlPath = new URL(chatData.image_url).pathname;
-                  const filePath = decodeURIComponent(urlPath.split('/o/')[1]?.split('?')[0] || '');
-                  if (filePath) await bucket.file(filePath).delete();
+                  const filePath = storagePathFromDownloadUrl(chatData.image_url);
+                  if (filePath && isChatStoragePathForCouple(filePath, purgeCoupleId)) {
+                    const bucket = admin.storage().bucket();
+                    await bucket.file(filePath).delete();
+                  } else if (filePath) {
+                    console.warn(
+                      `cleanupDeletedAccounts: skipped Storage delete outside chat/${purgeCoupleId}/: ${filePath}`
+                    );
+                  }
                 } catch (e) {
                   // Image may not exist
                 }
@@ -288,6 +293,50 @@ export const cleanupDeletedAccounts = functions.pubsub
 // ============================================
 // CALLABLE: Export User Data
 // ============================================
+
+/**
+ * Decode a Firebase Storage download URL to an object path.
+ * Returns null when the URL is missing or not a Storage download URL.
+ */
+export function storagePathFromDownloadUrl(imageUrl: unknown): string | null {
+  if (typeof imageUrl !== 'string' || imageUrl.length === 0) return null;
+  try {
+    const urlPath = new URL(imageUrl).pathname;
+    const encoded = urlPath.split('/o/')[1]?.split('?')[0] || '';
+    if (!encoded) return null;
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Chat image deletes during account purge must stay inside the snapshot
+ * couple's prefix. A tampered image_url must never delete another couple's
+ * objects (or avatars / response photos).
+ */
+export function isChatStoragePathForCouple(filePath: string, coupleId: string): boolean {
+  if (!filePath || !coupleId) return false;
+  if (filePath.includes('..') || filePath.includes('\\')) return false;
+  return filePath.startsWith(`chat/${coupleId}/`);
+}
+
+/**
+ * Couple-scoped export is limited to a LIVE member. After unpairing,
+ * member_ids is emptied and couple_id is nulled; former_member_ids is
+ * history only and does not unlock the other couple's shared memories,
+ * goals, wishlist, chat, or partner display name.
+ */
+async function verifiedExportCoupleId(
+  coupleId: string | null,
+  userId: string
+): Promise<string | null> {
+  if (!coupleId) return null;
+  const coupleDoc = await db.collection('couples').doc(coupleId).get();
+  if (!coupleDoc.exists) return null;
+  if (!isLiveCoupleMember(coupleDoc.data(), userId)) return null;
+  return coupleId;
+}
 
 /** Partner's display name for {partner}/{me} rendering (exporter = {me}). */
 async function fetchPartnerDisplayName(
@@ -375,6 +424,7 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
   }
 
   const userData = userDoc.data()!;
+  const exportCoupleId = await verifiedExportCoupleId(userData.couple_id || null, userId);
 
   // Rate limit: 1 export per 24 hours
   if (userData.last_export_at) {
@@ -405,22 +455,22 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
     .get();
   const events = eventsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-  // Memories (saved by this user's couple)
+  // Memories (saved by this user's couple). Live membership required.
   let memories: admin.firestore.DocumentData[] = [];
-  if (userData.couple_id) {
+  if (exportCoupleId) {
     const memoriesSnap = await db
       .collection('memory_artifacts')
-      .where('couple_id', '==', userData.couple_id)
+      .where('couple_id', '==', exportCoupleId)
       .get();
     memories = memoriesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
   // Goals
   let goals: admin.firestore.DocumentData[] = [];
-  if (userData.couple_id) {
+  if (exportCoupleId) {
     const goalsSnap = await db
       .collection('couples')
-      .doc(userData.couple_id)
+      .doc(exportCoupleId)
       .collection('goals')
       .get();
     goals = goalsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -428,10 +478,10 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
 
   // Wishlist items
   let wishlistItems: admin.firestore.DocumentData[] = [];
-  if (userData.couple_id) {
+  if (exportCoupleId) {
     const wishlistSnap = await db
       .collection('couples')
-      .doc(userData.couple_id)
+      .doc(exportCoupleId)
       .collection('wishlist_items')
       .get();
     wishlistItems = wishlistSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -439,10 +489,10 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
 
   // Chat messages
   let chatMessages: admin.firestore.DocumentData[] = [];
-  if (userData.couple_id) {
+  if (exportCoupleId) {
     const chatSnap = await db
       .collection('couples')
-      .doc(userData.couple_id)
+      .doc(exportCoupleId)
       .collection('messages')
       .where('sender_id', '==', userId)
       .get();
@@ -452,7 +502,7 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
   // Human-first document: join questions to answers, personalized for the
   // exporter ({me} = exporter, {partner} = the other member).
   const names = {
-    partnerName: await fetchPartnerDisplayName(userData.couple_id || null, userId),
+    partnerName: await fetchPartnerDisplayName(exportCoupleId, userId),
     selfName: (userData.display_name as string | undefined) || null,
   };
   const readableItems = await buildReadableResponses(responses, names);
@@ -486,7 +536,7 @@ export const exportUserData = functions.https.onCall(async (data, context) => {
     last_export_at: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  await logEvent('data_exported', userId, userData.couple_id || null, {});
+  await logEvent('data_exported', userId, exportCoupleId, {});
 
   return {
     exported_at: exportedAt.toISOString(),
