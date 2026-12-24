@@ -29,7 +29,7 @@
 <div class="wrap">
   <p class="brand">Stoke</p>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: November 14, 2026</p>
+  <p class="updated">Last updated: December 24, 2026</p>
 
   <p>Stoke is a relationship app that helps two partners stay connected through one question a day. This policy explains what we collect, how we use it, who we share it with, and the choices you have. Stoke is operated by <strong>Omnific Collective, LLC</strong> (&ldquo;Stoke,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;).</p>
 
@@ -54,7 +54,7 @@
   </ul>
 
   <h3>What we deliberately do not collect</h3>
-  <p>No location. No contacts. No calendar. No voice notes. No therapy, diagnosis, or trauma history. No children&rsquo;s data. No payment card details &mdash; purchases run through Apple and we never see your card. No advertising identifiers, no session replay, and no third-party tracking pixels of any kind.</p>
+  <p>No location. No contacts. No calendar access (we never request or read your calendar). No voice notes. No therapy, diagnosis, or trauma history. No children&rsquo;s data. No payment card details &mdash; purchases run through Apple and we never see your card. No advertising identifiers, no session replay, and no third-party tracking pixels of any kind.</p>
 
   <h2>How your partner sees your information</h2>
   <p>Stoke is built for two people, so most of what you write is meant to reach the other one. It is worth being precise about which is which.</p>
@@ -80,13 +80,13 @@
 
   <h2>Notifications</h2>
   <p>If you allow notifications, Stoke sends six kinds: your daily question is ready; your partner has answered and the reveal is open; a follow-up question is ready; your partner reacted to your answer; your partner asked or answered a clarify question; and a weekly note about the week you two had. Explore questions your partner sends you arrive as the second kind.</p>
-  <p>Delivery respects your local waking hours, and you can turn notifications off at any time in the app or in your device settings. Signing out hands that device&rsquo;s push token back, so it stops being addressable.</p>
+  <p>Scheduled notifications &mdash; your daily question and weekly recap &mdash; respect your local waking hours (8 AM to 9 PM). Real-time partner activity alerts (when your partner answers, reacts, or asks a clarify question) are delivered when the action happens. You can turn notifications off at any time in the app or in your device settings. Signing out removes that device&rsquo;s push token from our servers, so it stops receiving notifications.</p>
 
   <h2>How we share information</h2>
   <p>With your partner, as described above. Otherwise only with the service providers that make the app work:</p>
   <ul>
     <li><strong>Google Firebase and Google Cloud</strong> &mdash; accounts, database, photos, server functions, and our own first-party analytics. Data is stored in the United States.</li>
-    <li><strong>Expo Push Service and Apple Push Notification service</strong> &mdash; delivering the notifications above.</li>
+    <li><strong>Expo Push Service and Apple Push Notification service</strong> &mdash; delivering the notifications above. Push requests include your device push token and the notification text, which may include display names and the text of an Explore question sent by your partner (never your written answers or ratings).</li>
     <li><strong>Apple App Store and RevenueCat</strong> &mdash; whether your subscription is active. Never your payment card.</li>
     <li><strong>Anthropic (Claude)</strong> &mdash; writing library questions only. Never your answers.</li>
     <li><strong>Sentry</strong> &mdash; crash and error reports.</li>
@@ -100,9 +100,9 @@
   <h2>Retention and deletion</h2>
   <ul>
     <li><strong>While your account is open,</strong> your answers and shared history are kept &mdash; the history is the product, and nothing quietly expires.</li>
-    <li><strong>Delete your account</strong> from the app. It is deactivated immediately, and the permanent purge of your records runs automatically within 30 days.</li>
-    <li><strong>Anonymize instead,</strong> if you want to keep the account but detach your past answers from your name.</li>
-    <li><strong>Usage events</strong> move into our own analytics warehouse after 90 days and are kept in aggregate. Diagnostic error logs are deleted after 30 days.</li>
+    <li><strong>Delete your account</strong> from the app. Your sign-in is deactivated immediately, your couple is unlinked, and your account record, answers, clarify exchanges, and uploaded photos are permanently purged from our active systems within 30 days.</li>
+    <li><strong>Clear your written answers</strong> without deleting your account (the &ldquo;Anonymize&rdquo; option in Profile). This permanently replaces your written response notes and clarify exchanges with <code>[removed]</code> and deletes attached response photos while keeping your account and numeric ratings intact.</li>
+    <li><strong>Usage events and diagnostics:</strong> First-party usage events older than 90 days are moved from our app database into our Google Cloud analytics warehouse. Those records contain event names, timestamps, and device metadata &mdash; never your name, email address, answer text, or internal account or couple identifiers &mdash; and are retained for aggregate product analysis. Server error logs in our systems are deleted after 30 days; crash diagnostics in Sentry are retained for 30 days on our current plan (up to 90 days if upgraded). Subscription status records are retained by Apple and RevenueCat under their respective policies.</li>
   </ul>
   <p><strong>If you unpair:</strong> either of you can end the couple without the other&rsquo;s approval. Your former partner immediately loses access to your answers, your photos, and the shared history. They keep a read-only record that the relationship existed in the app, so their own account still makes sense to them; they cannot revive it or see anything inside it.</p>
 
@@ -110,7 +110,7 @@
   <ul>
     <li><strong>Access and export:</strong> export a copy of your data from the app, once per 24 hours.</li>
     <li><strong>Delete:</strong> delete your account from the app, as described above.</li>
-    <li><strong>Anonymize:</strong> detach your past responses from your identity without deleting the account.</li>
+    <li><strong>Anonymize:</strong> clear your written notes, clarify exchanges, and attached photos without deleting the account. Numeric ratings stay.</li>
     <li><strong>Unpair:</strong> end the couple connection at any time, with no approval needed from your partner.</li>
     <li><strong>Notifications:</strong> turn them off in the app or in your device settings.</li>
   </ul>

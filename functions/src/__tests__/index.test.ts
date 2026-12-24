@@ -375,11 +375,11 @@ describe('onResponseSubmitted', () => {
 });
 
 describe('deleteAccount', () => {
-  it('should mark user as deleted with scheduled_purge_at 30 days out', () => {
+  it('should mark user as deleted with scheduled_purge_at 29 days out', () => {
     const now = new Date('2026-02-21T12:00:00Z');
-    const scheduledPurgeAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const scheduledPurgeAt = new Date(now.getTime() + 29 * 24 * 60 * 60 * 1000);
 
-    expect(scheduledPurgeAt.toISOString()).toBe('2026-03-23T12:00:00.000Z');
+    expect(scheduledPurgeAt.toISOString()).toBe('2026-03-22T12:00:00.000Z');
   });
 
   it('should disconnect couple by setting status to deleted', () => {

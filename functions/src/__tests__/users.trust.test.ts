@@ -159,8 +159,10 @@ import {
   unlinkCouple,
   deleteAccount,
   cleanupDeletedAccounts,
+  anonymizeMyResponses,
   isChatStoragePathForCouple,
   storagePathFromDownloadUrl,
+  scrubClarifyForUser,
 } from '../users';
 import * as shared from '../shared';
 
@@ -168,6 +170,7 @@ const fft = functionsTest.default();
 const wrappedUnlink = fft.wrap(unlinkCouple);
 const wrappedDelete = fft.wrap(deleteAccount);
 const wrappedCleanup = fft.wrap(cleanupDeletedAccounts);
+const wrappedAnonymize = fft.wrap(anonymizeMyResponses);
 
 const store = (shared as unknown as {
   __store: {
@@ -403,6 +406,21 @@ describe('deleteAccount (trust cluster additions)', () => {
     expect(authMock.setCustomUserClaims).toHaveBeenCalledWith(USER_A, {});
     expect(authMock.setCustomUserClaims).toHaveBeenCalledWith(USER_B, {});
   });
+
+  it('schedules purge 29 days out so the daily cron finishes within 30 days', async () => {
+    seedActiveCouple();
+    const before = Date.now();
+
+    await wrappedDelete({}, { auth: { uid: USER_A } });
+
+    const scheduled = store.docs.get(`users/${USER_A}`)!.scheduled_purge_at as {
+      toMillis: () => number;
+    };
+    const delayMs = scheduled.toMillis() - before;
+    const twentyNineDays = 29 * 24 * 60 * 60 * 1000;
+    expect(delayMs).toBeGreaterThanOrEqual(twentyNineDays - 5_000);
+    expect(delayMs).toBeLessThan(twentyNineDays + 5_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -430,16 +448,30 @@ describe('cleanupDeletedAccounts purge', () => {
     store.docs.set('prompt_completions/assign-1', {
       couple_id: COUPLE_ID,
       responses: [
-        { user_id: USER_A, response_text: 'private answer', response_text_encrypted: 'x', image_url: 'http://img' },
-        { user_id: USER_B, response_text: 'partner answer', response_text_encrypted: 'y', image_url: null },
+        { user_id: USER_A, response_text: 'private answer', response_text_encrypted: 'x', image_url: 'http://img', response_score: 4 },
+        { user_id: USER_B, response_text: 'partner answer', response_text_encrypted: 'y', image_url: null, response_score: 8 },
       ],
+      clarify: {
+        [USER_A]: {
+          question: 'what did you mean by that',
+          asked_at: 'ASKED',
+          answer: 'I meant we should talk',
+          answered_at: 'ANSWERED',
+        },
+        [USER_B]: {
+          question: 'are you okay with this',
+          asked_at: 'ASKED',
+          answer: 'yes, I am',
+          answered_at: 'ANSWERED',
+        },
+      },
     });
 
     store.docs.set('memory_artifacts/mem-1', {
       couple_id: COUPLE_ID,
       responses: [
-        { user_id: USER_A, response_text: 'private memory', response_text_encrypted: 'x', image_url: null },
-        { user_id: USER_B, response_text: 'partner memory', response_text_encrypted: 'y', image_url: null },
+        { user_id: USER_A, response_text: 'private memory', response_text_encrypted: 'x', image_url: null, response_score: 4 },
+        { user_id: USER_B, response_text: 'partner memory', response_text_encrypted: 'y', image_url: null, response_score: 8 },
       ],
     });
 
@@ -478,7 +510,9 @@ describe('cleanupDeletedAccounts purge', () => {
     expect(mine.response_text).toBe('[removed]');
     expect(mine.response_text_encrypted).toBe('[removed]');
     expect(mine.image_url).toBeNull();
+    expect(mine.response_score).toBeNull();
     expect(theirs.response_text).toBe('partner answer');
+    expect(theirs.response_score).toBe(8);
 
     // The source response doc is deleted outright
     expect(store.docs.has('prompt_responses/resp-1')).toBe(false);
@@ -492,7 +526,38 @@ describe('cleanupDeletedAccounts purge', () => {
     const memory = store.docs.get('memory_artifacts/mem-1')!;
     const responses = memory.responses as Array<Record<string, unknown>>;
     expect(responses.find((r) => r.user_id === USER_A)!.response_text).toBe('[removed]');
+    expect(responses.find((r) => r.user_id === USER_A)!.response_score).toBeNull();
     expect(responses.find((r) => r.user_id === USER_B)!.response_text).toBe('partner memory');
+    expect(responses.find((r) => r.user_id === USER_B)!.response_score).toBe(8);
+  });
+
+  it('scrubs clarify entries authored by the deleted user', async () => {
+    seedPurgeableUser();
+
+    await wrappedCleanup({});
+
+    const clarify = store.docs.get('prompt_completions/assign-1')!.clarify as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(clarify[USER_A].question).toBe('[removed]');
+    expect(clarify[USER_A].answer).toBe('I meant we should talk');
+    expect(clarify[USER_B].question).toBe('are you okay with this');
+    expect(clarify[USER_B].answer).toBe('[removed]');
+  });
+
+  it('deletes avatar, legacy profile, and partner-photo objects', async () => {
+    seedPurgeableUser();
+
+    await wrappedCleanup({});
+
+    expect(deletedStoragePaths).toEqual(
+      expect.arrayContaining([
+        `avatars/${USER_A}/profile.jpg`,
+        `users/${USER_A}/profile.jpg`,
+        `partner-photos/${COUPLE_ID}/${USER_A}.jpg`,
+      ])
+    );
   });
 
   it('does not purge users before their scheduled_purge_at', async () => {
@@ -536,6 +601,75 @@ describe('cleanupDeletedAccounts purge', () => {
 
     expect(deletedStoragePaths).not.toContain('chat/victim-couple/secret.jpg');
     expect(store.docs.has(`couples/${COUPLE_ID}/messages/msg-1`)).toBe(false);
+  });
+});
+
+describe('anonymizeMyResponses clarify scrub', () => {
+  it('scrubs clarify entries authored by the caller and keeps numeric scores', async () => {
+    store.docs.set(`users/${USER_A}`, { email: 'a@example.com', couple_id: COUPLE_ID });
+    store.docs.set('prompt_responses/resp-1', {
+      user_id: USER_A,
+      couple_id: COUPLE_ID,
+      assignment_id: 'assign-1',
+      response_text: 'private answer',
+      response_score: 4,
+    });
+    store.docs.set('prompt_completions/assign-1', {
+      couple_id: COUPLE_ID,
+      responses: [
+        { user_id: USER_A, response_text: 'private answer', response_text_encrypted: 'x', image_url: null, response_score: 4 },
+        { user_id: USER_B, response_text: 'partner answer', response_text_encrypted: 'y', image_url: null, response_score: 8 },
+      ],
+      clarify: {
+        [USER_A]: {
+          question: 'what did you mean by that',
+          asked_at: 'ASKED',
+          answer: 'I meant we should talk',
+          answered_at: 'ANSWERED',
+        },
+        [USER_B]: {
+          question: 'are you okay with this',
+          asked_at: 'ASKED',
+          answer: 'yes, I am',
+          answered_at: 'ANSWERED',
+        },
+      },
+    });
+
+    await wrappedAnonymize({}, { auth: { uid: USER_A } });
+
+    const completion = store.docs.get('prompt_completions/assign-1')!;
+    const mine = (completion.responses as Array<Record<string, unknown>>).find(
+      (r) => r.user_id === USER_A
+    )!;
+    const clarify = completion.clarify as Record<string, Record<string, unknown>>;
+
+    expect(mine.response_text).toBe('[removed]');
+    expect(mine.response_score).toBe(4);
+    expect(clarify[USER_A].question).toBe('[removed]');
+    expect(clarify[USER_A].answer).toBe('I meant we should talk');
+    expect(clarify[USER_B].answer).toBe('[removed]');
+    expect(store.docs.get('prompt_responses/resp-1')!.response_text).toBe('[removed]');
+    expect(store.docs.get('prompt_responses/resp-1')!.response_score).toBe(4);
+  });
+});
+
+describe('scrubClarifyForUser', () => {
+  it('redacts only the text this user authored', () => {
+    const { next, changed } = scrubClarifyForUser(
+      {
+        'user-a': { question: 'mine', answer: 'theirs', asked_at: 1, answered_at: 2 },
+        'user-b': { question: 'theirs', answer: 'mine', asked_at: 1, answered_at: 2 },
+      },
+      'user-a'
+    );
+    expect(changed).toBe(true);
+    expect(next!['user-a']).toEqual(
+      expect.objectContaining({ question: '[removed]', answer: 'theirs' })
+    );
+    expect(next!['user-b']).toEqual(
+      expect.objectContaining({ question: 'theirs', answer: '[removed]' })
+    );
   });
 });
 
