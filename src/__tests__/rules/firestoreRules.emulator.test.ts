@@ -173,6 +173,34 @@ beforeEach(async () => {
       couple_id: PENDING_COUPLE_ID,
       status: 'pending',
     });
+
+    await db.doc(`users/${MEMBER_A}`).set({
+      email: 'a@example.com',
+      display_name: 'Alex',
+      couple_id: COUPLE_ID,
+      is_deleted: false,
+    });
+    await db.doc(`users/${INVITER}`).set({
+      email: 'inviter@example.com',
+      display_name: 'Inviter',
+      couple_id: PENDING_COUPLE_ID,
+      is_deleted: false,
+    });
+    await db.doc('prompt_assignments/asg-other-couple').set({
+      couple_id: 'couple-other',
+      prompt_text: 'Other couple question',
+      status: 'delivered',
+      source: 'daily',
+    });
+    await db.doc('couples/couple-other').set({
+      member_ids: [STRANGER, 'user-other'],
+      status: 'active',
+    });
+    await db.doc('memory_artifacts/mem-1').set({
+      couple_id: COUPLE_ID,
+      is_deleted: false,
+      saved_by: MEMBER_A,
+    });
   });
 });
 
@@ -823,6 +851,287 @@ describe('couples', () => {
     // The history field must not become a back door into the answers.
     await assertFails(asUser(MEMBER_A).doc('prompt_completions/comp-deleted').get());
     await assertFails(asUser(MEMBER_B).doc('prompt_responses/resp-deleted').get());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-24 security audit: C1, H1-H4, M1, M2
+// ---------------------------------------------------------------------------
+
+const LIVE_PENDING_COUPLE = {
+  member_ids: [INVITER],
+  member_emails: ['inviter@example.com'],
+  status: 'pending',
+  linked_at: null,
+  prompt_frequency: 'daily',
+  total_completions: 0,
+  current_week_completions: 0,
+  last_completion_at: null,
+  cohort_week: null,
+  relationship_length: null,
+};
+
+describe('C1 users server-managed fields', () => {
+  it('allows the live signup create shape', async () => {
+    await assertSucceeds(
+      asUser('user-new').doc('users/user-new').set({
+        email: 'new@example.com',
+        display_name: null,
+        partner_name: null,
+        couple_id: null,
+        timezone: 'America/New_York',
+        tone_calibration: 'solid',
+        push_tokens: [],
+        is_onboarded: false,
+        is_deleted: false,
+        photo_url: null,
+      })
+    );
+  });
+
+  it('denies create with a non-null couple_id', async () => {
+    await assertFails(
+      asUser('user-new').doc('users/user-new').set({
+        couple_id: COUPLE_ID,
+        is_deleted: false,
+      })
+    );
+  });
+
+  it('denies create that sets deletion or export fields', async () => {
+    await assertFails(
+      asUser('user-new').doc('users/user-new').set({
+        couple_id: null,
+        is_deleted: true,
+      })
+    );
+    await assertFails(
+      asUser('user-new').doc('users/user-new').set({
+        couple_id: null,
+        is_deleted: false,
+        last_export_at: new Date(),
+      })
+    );
+  });
+
+  it('allows a profile display_name update', async () => {
+    await assertSucceeds(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({ display_name: 'Alexandra' })
+    );
+  });
+
+  it('denies client mutation of is_deleted, purge fields, and last_export_at', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({ is_deleted: true })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({
+        scheduled_purge_at: new Date(),
+        purge_couple_id: COUPLE_ID,
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({ last_export_at: new Date() })
+    );
+  });
+
+  it('denies pointing couple_id at an arbitrary couple', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({ couple_id: 'couple-other' })
+    );
+  });
+
+  it('allows cancel-invite / stale reset to set couple_id null on a pending couple', async () => {
+    await assertSucceeds(
+      asUser(INVITER).doc(`users/${INVITER}`).update({ couple_id: null })
+    );
+  });
+
+  it('denies clearing couple_id while the couple is still active', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc(`users/${MEMBER_A}`).update({ couple_id: null })
+    );
+  });
+
+  it('allows linking couple_id to a pending couple the caller solely owns', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(`users/${INVITER}`).update({ couple_id: null });
+    });
+    await assertSucceeds(
+      asUser(INVITER).doc(`users/${INVITER}`).update({ couple_id: PENDING_COUPLE_ID })
+    );
+  });
+});
+
+describe('H1 H2 H3 couples create and update', () => {
+  it('allows the live pending couple create shape', async () => {
+    await assertSucceeds(
+      asUser(INVITER).doc('couples/couple-created').set({
+        ...LIVE_PENDING_COUPLE,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+    );
+  });
+
+  it('denies create that adds a stranger, starts active, or sets premium', async () => {
+    await assertFails(
+      asUser(INVITER).doc('couples/couple-stranger').set({
+        member_ids: [INVITER, STRANGER],
+        status: 'pending',
+      })
+    );
+    await assertFails(
+      asUser(INVITER).doc('couples/couple-active').set({
+        member_ids: [INVITER],
+        status: 'active',
+      })
+    );
+    await assertFails(
+      asUser(INVITER).doc('couples/couple-premium').set({
+        member_ids: [INVITER],
+        status: 'pending',
+        premium_until: new Date('2099-01-01T00:00:00Z'),
+      })
+    );
+  });
+
+  it('denies client writes to premium_until and aggregate fields', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc(`couples/${COUPLE_ID}`).update({
+        premium_until: new Date('2099-01-01T00:00:00Z'),
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc(`couples/${COUPLE_ID}`).update({ total_completions: 99 })
+    );
+  });
+
+  it('allows cancel-invite to mark a pending couple deleted', async () => {
+    await assertSucceeds(
+      asUser(INVITER).doc(`couples/${PENDING_COUPLE_ID}`).update({
+        status: 'deleted',
+        updated_at: new Date(),
+      })
+    );
+  });
+
+  it('denies a client marking an active couple deleted', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc(`couples/${COUPLE_ID}`).update({ status: 'deleted' })
+    );
+  });
+});
+
+describe('H4 prompt_responses bound to assignment couple', () => {
+  it('allows a valid response submission for the couple assignment', async () => {
+    await assertSucceeds(
+      asUser(MEMBER_B).doc('prompt_responses/asg-1_user-b').set({
+        assignment_id: 'asg-1',
+        couple_id: COUPLE_ID,
+        user_id: MEMBER_B,
+        response_text: 'hello',
+        status: 'submitted',
+      })
+    );
+  });
+
+  it('denies a response whose assignment belongs to another couple', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc('prompt_responses/forged').set({
+        assignment_id: 'asg-other-couple',
+        couple_id: COUPLE_ID,
+        user_id: MEMBER_A,
+        response_text: 'forged',
+        status: 'submitted',
+      })
+    );
+  });
+});
+
+describe('M1 immutable keys and update allowlists', () => {
+  it('allows legitimate response feedback, assignment counter, and memory delete updates', async () => {
+    await assertSucceeds(
+      asUser(MEMBER_A).doc('prompt_responses/resp-active').update({
+        emotional_response: 'positive',
+        talked_about_it: true,
+        updated_at: new Date(),
+      })
+    );
+    await assertSucceeds(
+      asUser(MEMBER_A).doc('prompt_assignments/asg-1').update({
+        response_count: 1,
+        status: 'partial',
+        first_responder_id: MEMBER_A,
+        updated_at: new Date(),
+      })
+    );
+    await assertSucceeds(
+      asUser(MEMBER_A).doc('memory_artifacts/mem-1').update({ is_deleted: true })
+    );
+  });
+
+  it('denies mutating couple_id, user_id, or assignment_id on those docs', async () => {
+    await assertFails(
+      asUser(MEMBER_A).doc('prompt_responses/resp-active').update({
+        couple_id: 'couple-other',
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc('prompt_responses/resp-active').update({
+        assignment_id: 'asg-other-couple',
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc('prompt_assignments/asg-1').update({
+        couple_id: 'couple-other',
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc('memory_artifacts/mem-1').update({
+        couple_id: 'couple-other',
+      })
+    );
+  });
+});
+
+describe('M2 couple_invites bound to inviter pending couple', () => {
+  it('allows the inviter to create an invite for their pending couple', async () => {
+    await assertSucceeds(
+      asUser(INVITER).doc('couple_invites/NEW234').set({
+        invite_code: 'NEW234',
+        inviter_id: INVITER,
+        couple_id: PENDING_COUPLE_ID,
+        status: 'pending',
+      })
+    );
+  });
+
+  it('denies creating an invite for a couple the caller does not solely own', async () => {
+    await assertFails(
+      asUser(STRANGER).doc('couple_invites/BAD234').set({
+        invite_code: 'BAD234',
+        inviter_id: STRANGER,
+        couple_id: PENDING_COUPLE_ID,
+        status: 'pending',
+      })
+    );
+    await assertFails(
+      asUser(MEMBER_A).doc('couple_invites/BAD235').set({
+        invite_code: 'BAD235',
+        inviter_id: MEMBER_A,
+        couple_id: COUPLE_ID,
+        status: 'pending',
+      })
+    );
+  });
+
+  it('denies rebinding an existing invite to another couple_id', async () => {
+    await assertFails(
+      asUser(INVITER).doc('couple_invites/ABC234').update({
+        couple_id: COUPLE_ID,
+      })
+    );
   });
 });
 

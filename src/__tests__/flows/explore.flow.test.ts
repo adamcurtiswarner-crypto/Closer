@@ -36,6 +36,7 @@ import {
   submitResponseAsClient,
   todayISO,
   waitFor,
+  withAdminDb,
 } from './helpers';
 
 const COUPLE_ID = `flow-explore-couple-${RUN_ID}`;
@@ -133,6 +134,21 @@ describe('explore flow (partner-sent question)', () => {
   });
 
   it('B answers; the server creates the both-answered completion', async () => {
+    // jest.retryTimes re-runs this test after a miss. A retry setDoc on an
+    // existing response is an UPDATE, so onResponseSubmitted (onCreate) does
+    // not fire again. If the completion is still missing, delete B's
+    // response first so the rewrite is a create and the trigger can run.
+    await withAdminDb(async (db) => {
+      const completion = await db.doc(`prompt_completions/${assignmentId}`).get();
+      if (completion.exists) return;
+      const existing = await db
+        .doc(`prompt_responses/${assignmentId}_${b.uid}`)
+        .get();
+      if (existing.exists) {
+        await db.doc(`prompt_responses/${assignmentId}_${b.uid}`).delete();
+      }
+    });
+
     await submitResponseAsClient(b, COUPLE_ID, assignmentId, {
       responseText: 'Honestly, the cat.',
       promptId: PROMPT_ID,

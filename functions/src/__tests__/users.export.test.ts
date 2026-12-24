@@ -107,6 +107,7 @@ jest.mock('../shared', () => {
     __store: { docs },
     APP_NAME: 'Stoke',
     getWeekId: actual.getWeekId,
+    isLiveCoupleMember: actual.isLiveCoupleMember,
     enforceRateLimit: jest.fn().mockResolvedValue(undefined),
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
     logEvent: jest.fn().mockResolvedValue(undefined),
@@ -378,5 +379,49 @@ describe('exportUserData guards', () => {
     seedExportFixtures();
     await wrappedExport({}, { auth: { uid: USER_A } });
     expect(store.docs.get(`users/${USER_A}`)!.last_export_at).toBe('SERVER_TIMESTAMP');
+  });
+
+  it('does not export another couple shared data when couple_id is tampered', async () => {
+    seedExportFixtures();
+    store.docs.set(`users/${USER_A}`, {
+      ...store.docs.get(`users/${USER_A}`)!,
+      couple_id: 'victim-couple',
+    });
+    store.docs.set('couples/victim-couple', {
+      member_ids: ['victim-a', 'victim-b'],
+      status: 'active',
+    });
+    store.docs.set('memory_artifacts/stolen', {
+      couple_id: 'victim-couple',
+      prompt_text: 'secret memory',
+    });
+    store.docs.set('users/victim-b', { display_name: 'Victim Partner' });
+
+    const result = (await wrappedExport({}, { auth: { uid: USER_A } })) as ExportResult;
+    expect(result.raw.memories).toEqual([]);
+    expect(result.raw.goals).toEqual([]);
+    expect(result.raw.wishlist_items).toEqual([]);
+    expect(result.readable).not.toContain('Victim Partner');
+  });
+
+  it('does not treat former_member_ids as export membership after unpairing', async () => {
+    seedExportFixtures();
+    store.docs.set(`users/${USER_A}`, {
+      ...store.docs.get(`users/${USER_A}`)!,
+      couple_id: COUPLE_ID,
+    });
+    store.docs.set(`couples/${COUPLE_ID}`, {
+      member_ids: [],
+      former_member_ids: [USER_A, USER_B],
+      status: 'deleted',
+    });
+    store.docs.set('memory_artifacts/old-mem', {
+      couple_id: COUPLE_ID,
+      prompt_text: 'shared memory',
+    });
+
+    const result = (await wrappedExport({}, { auth: { uid: USER_A } })) as ExportResult;
+    expect(result.raw.memories).toEqual([]);
+    expect(result.readable).not.toContain('Sarah');
   });
 });

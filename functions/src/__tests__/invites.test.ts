@@ -349,6 +349,20 @@ describe('acceptInvite', () => {
     expect(store.docs.get(`users/${ACCEPTOR}`)!.couple_id).toBe(COUPLE_ID);
   });
 
+  it('rejects when invite.inviter_id is not the pending couple sole member', async () => {
+    seedHappyPath();
+    store.docs.set(`couple_invites/${CODE}`, {
+      ...store.docs.get(`couple_invites/${CODE}`)!,
+      inviter_id: 'someone-else',
+    });
+
+    await expect(callAs(ACCEPTOR, CODE)).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: 'Invalid invite code',
+    });
+    expect(store.docs.get(`couples/${COUPLE_ID}`)!.status).toBe('pending');
+  });
+
   it('rejects when the target couple is already active (invalid state)', async () => {
     seedHappyPath();
     store.docs.set(`couples/${COUPLE_ID}`, {

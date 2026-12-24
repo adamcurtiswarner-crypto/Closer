@@ -85,6 +85,28 @@ async function handleResponseSubmitted(
       return null;
     }
     const assignment = assignmentDoc.data()!;
+    const assignmentCoupleId: string | undefined = assignment.couple_id;
+
+    // Couple identity comes from the assignment, never from the response
+    // doc. A mismatched couple_id is ignored so a forged response cannot
+    // complete or notify another couple.
+    if (!assignmentCoupleId || response.couple_id !== assignmentCoupleId) {
+      await reportError(
+        'onResponseSubmitted:couple-mismatch',
+        new Error(
+          `Response ${snap.id} couple_id does not match assignment ${response.assignment_id}`
+        ),
+        {
+          userId: response.user_id,
+          coupleId: assignmentCoupleId || response.couple_id,
+          extra: {
+            assignmentId: response.assignment_id,
+            responseCoupleId: response.couple_id,
+          },
+        }
+      );
+      return null;
+    }
 
     // Canary responses (functions/src/canary.ts) exercise the REAL pipeline —
     // completion create + assignment status repair below run for them — but
@@ -101,6 +123,9 @@ async function handleResponseSubmitted(
       .collection('prompt_responses')
       .where('assignment_id', '==', response.assignment_id)
       .get();
+    const matchingResponseDocs = responsesSnapshot.docs.filter(
+      (doc) => doc.data().couple_id === assignmentCoupleId
+    );
 
     // Completion requires responses from DISTINCT partners. Duplicate
     // submissions from one user (client retry, offline-queue replay) used to
@@ -112,7 +137,7 @@ async function handleResponseSubmitted(
       return t instanceof Date ? t.getTime() : 0;
     };
     const responseDocByUser = new Map<string, (typeof responsesSnapshot.docs)[number]>();
-    for (const doc of [...responsesSnapshot.docs].sort(
+    for (const doc of [...matchingResponseDocs].sort(
       (a, b) => toMillis(a.data().submitted_at) - toMillis(b.data().submitted_at)
     )) {
       const uid = doc.data().user_id;
@@ -165,7 +190,7 @@ async function handleResponseSubmitted(
       try {
         await db.collection('prompt_completions').doc(response.assignment_id).create({
           assignment_id: response.assignment_id,
-          couple_id: response.couple_id,
+          couple_id: assignmentCoupleId,
           prompt_id: response.prompt_id,
           category: assignment.category || null,
           prompt_text: assignment.prompt_text || null,
@@ -214,7 +239,7 @@ async function handleResponseSubmitted(
 
       if (completionCreated && !isCanary) {
         // Update couple stats + streaks
-        const streakCoupleDoc = await db.collection('couples').doc(response.couple_id).get();
+        const streakCoupleDoc = await db.collection('couples').doc(assignmentCoupleId).get();
         const streakCoupleData = streakCoupleDoc.data() || {};
         const today = format(new Date(), 'yyyy-MM-dd');
         const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
@@ -231,7 +256,7 @@ async function handleResponseSubmitted(
         }
         longestStreak = Math.max(currentStreak, longestStreak);
 
-        await db.collection('couples').doc(response.couple_id).update({
+        await db.collection('couples').doc(assignmentCoupleId).update({
           total_completions: admin.firestore.FieldValue.increment(1),
           current_week_completions: admin.firestore.FieldValue.increment(1),
           last_completion_at: admin.firestore.FieldValue.serverTimestamp(),
@@ -280,13 +305,13 @@ async function handleResponseSubmitted(
           }
 
           depthProgress[promptType] = typeProgress;
-          await db.collection('couples').doc(response.couple_id).update({
+          await db.collection('couples').doc(assignmentCoupleId).update({
             depth_progress: depthProgress,
           });
         }
 
         // Log event
-        await logEvent('prompt_completed', response.user_id, response.couple_id, {
+        await logEvent('prompt_completed', response.user_id, assignmentCoupleId, {
           assignment_id: response.assignment_id,
           prompt_id: response.prompt_id,
         });
@@ -330,7 +355,7 @@ async function handleResponseSubmitted(
           await evaluateFollowUpOnCompletion(
             response.assignment_id,
             assignment,
-            responsesSnapshot.docs.map((doc) => ({
+            matchingResponseDocs.map((doc) => ({
               response_score: doc.data().response_score,
               // response_text feeds the safety suppression check only —
               // it is never logged or persisted by follow-up evaluation.
@@ -341,7 +366,7 @@ async function handleResponseSubmitted(
         } catch (err) {
           await reportError('onResponseSubmitted.followUp', err, {
             userId: response.user_id,
-            coupleId: response.couple_id,
+            coupleId: assignmentCoupleId,
             extra: { assignmentId: response.assignment_id },
           });
         }
@@ -367,13 +392,13 @@ async function handleResponseSubmitted(
       // (2+ docs, 1 distinct user) must not re-send the nudge; a late-firing
       // duplicate of this event after the partner responded routes to the
       // completion branch above.
-      const coupleDoc = await db.collection('couples').doc(response.couple_id).get();
+      const coupleDoc = await db.collection('couples').doc(assignmentCoupleId).get();
       const coupleData = coupleDoc.data()!;
       const partnerId = coupleData.member_ids.find(
         (id: string) => id !== response.user_id
       );
 
-      if (!isCanary && partnerId && responsesSnapshot.size === 1) {
+      if (!isCanary && partnerId && matchingResponseDocs.length === 1) {
         // Check partner's notification preference (default true)
         const partnerDoc = await db.collection('users').doc(partnerId).get();
         const partnerData = partnerDoc.data();
@@ -410,7 +435,7 @@ async function handleResponseSubmitted(
             }, { type: 'partner_responded' });
           }
 
-          await logEvent('partner_notified', response.user_id, response.couple_id, {
+          await logEvent('partner_notified', response.user_id, assignmentCoupleId, {
             notified_user_id: partnerId,
           });
         }
@@ -419,7 +444,7 @@ async function handleResponseSubmitted(
 
     // Log response event
     if (!isCanary) {
-      await logEvent('prompt_response_submitted', response.user_id, response.couple_id, {
+      await logEvent('prompt_response_submitted', response.user_id, assignmentCoupleId, {
         assignment_id: response.assignment_id,
         prompt_id: response.prompt_id,
         response_length: response.response_length || 0,

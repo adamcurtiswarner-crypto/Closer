@@ -53,6 +53,119 @@ service cloud.firestore {
         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.is_admin == true;
     }
 
+    function fieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function couplePath(coupleId) {
+      return /databases/$(database)/documents/couples/$(coupleId);
+    }
+
+    function assignmentPath(assignmentId) {
+      return /databases/$(database)/documents/prompt_assignments/$(assignmentId);
+    }
+
+    // C1: signup writes couple_id: null and is_deleted: false. Server-only
+    // deletion / export / purge fields must be absent on create.
+    function userCreateSafe() {
+      return request.resource.data.get('couple_id', null) == null &&
+        request.resource.data.get('is_deleted', false) == false &&
+        !request.resource.data.keys().hasAny([
+          'deleted_at', 'scheduled_purge_at', 'purge_couple_id', 'last_export_at'
+        ]);
+    }
+
+    // C1: couple_id stays client-writable only for the live invite flow.
+    // useCreateInvite sets it to a pending couple the caller solely belongs
+    // to; cancel-invite and stale-couple reset set it back to null. An
+    // active couple can only be left through unlinkCouple / deleteAccount.
+    function userCoupleIdUpdateAllowed() {
+      let prev = resource.data.get('couple_id', null);
+      let next = request.resource.data.get('couple_id', null);
+      return next == prev ||
+        (
+          next == null &&
+          (
+            prev == null ||
+            !exists(couplePath(prev)) ||
+            get(couplePath(prev)).data.status != 'active'
+          )
+        ) ||
+        (
+          next is string &&
+          exists(couplePath(next)) &&
+          get(couplePath(next)).data.status == 'pending' &&
+          get(couplePath(next)).data.member_ids == [request.auth.uid]
+        );
+    }
+
+    function userServerManagedFieldsUnchanged() {
+      return fieldsUnchanged([
+        'is_deleted', 'deleted_at', 'scheduled_purge_at',
+        'purge_couple_id', 'last_export_at'
+      ]);
+    }
+
+    // H1: pending couple create matches useCreateInvite. Live clients still
+    // write total_completions: 0, linked_at: null, cohort_week: null, so
+    // those keys are allowed only at those defaults.
+    function coupleCreateSafe() {
+      return isAuthenticated() &&
+        request.resource.data.member_ids == [request.auth.uid] &&
+        request.resource.data.status == 'pending' &&
+        !request.resource.data.keys().hasAny([
+          'premium_until', 'premium_source', 'premium_trial_start',
+          'former_member_ids', 'current_streak'
+        ]) &&
+        request.resource.data.get('total_completions', 0) == 0 &&
+        request.resource.data.get('linked_at', null) == null &&
+        request.resource.data.get('cohort_week', null) == null;
+    }
+
+    // H2/H3: clients may update settings and chat badge fields, and may
+    // cancel a pending invite (pending -> deleted). Billing, aggregates,
+    // membership, and active-couple dissolution stay server-only.
+    function coupleClientUpdateAllowed(coupleId) {
+      return isCoupleMemberAnyStatus(coupleId) &&
+        resource.data.status in ['pending', 'active'] &&
+        request.resource.data.member_ids == resource.data.member_ids &&
+        fieldsUnchanged([
+          'member_ids', 'member_emails',
+          'premium_until', 'premium_source', 'premium_trial_start',
+          'former_member_ids',
+          'total_completions', 'current_week_completions', 'last_completion_at',
+          'current_streak', 'longest_streak', 'last_streak_date',
+          'linked_at', 'cohort_week', 'unlinked_at',
+          'current_pulse_tier', 'current_pulse_score',
+          'depth_progress',
+          'date_nights_completed', 'wishlist_items_fulfilled', 'check_ins_completed'
+        ]) &&
+        (
+          request.resource.data.status == resource.data.status ||
+          (
+            resource.data.status == 'pending' &&
+            request.resource.data.status == 'deleted'
+          )
+        );
+    }
+
+    // M2: an invite may only point at a pending couple the inviter solely owns.
+    function inviteBoundToInviterPendingCouple() {
+      return request.resource.data.couple_id is string &&
+        exists(couplePath(request.resource.data.couple_id)) &&
+        get(couplePath(request.resource.data.couple_id)).data.status == 'pending' &&
+        get(couplePath(request.resource.data.couple_id)).data.member_ids == [request.auth.uid];
+    }
+
+    // H4: a response may only attach to an assignment that belongs to the
+    // same couple_id the client claims.
+    function responseAssignmentMatchesCouple() {
+      return request.resource.data.assignment_id is string &&
+        exists(assignmentPath(request.resource.data.assignment_id)) &&
+        get(assignmentPath(request.resource.data.assignment_id)).data.couple_id ==
+          request.resource.data.couple_id;
+    }
+
     // ============================================
     // USERS
     // ============================================
@@ -63,8 +176,10 @@ service cloud.firestore {
       // Membership is validated against the couple doc's member_ids.
       allow read: if isOwner(userId) ||
         (resource.data.couple_id != null && isCoupleMember(resource.data.couple_id));
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+      allow create: if isOwner(userId) && userCreateSafe();
+      allow update: if isOwner(userId) &&
+        userServerManagedFieldsUnchanged() &&
+        userCoupleIdUpdateAllowed();
       allow delete: if false; // Soft delete only
     }
 
@@ -81,15 +196,13 @@ service cloud.firestore {
       // member). The acceptee joins via the acceptInvite callable (Admin SDK).
       allow read: if isCoupleMemberAnyStatus(coupleId) ||
         wasCoupleMember(coupleId);
-      allow create: if isAuthenticated() &&
-        request.auth.uid in request.resource.data.member_ids;
+      allow create: if coupleCreateSafe();
       // Members can update pending/active couples (cancel invite, frequency,
       // anniversary, chat metadata) but can never change membership from the
       // client. Joining a pending couple happens ONLY via the acceptInvite
-      // callable; dissolved couples are frozen.
-      allow update: if isCoupleMemberAnyStatus(coupleId) &&
-        resource.data.status in ['pending', 'active'] &&
-        request.resource.data.member_ids == resource.data.member_ids;
+      // callable; dissolved couples are frozen. Active dissolution is
+      // unlinkCouple / deleteAccount only.
+      allow update: if coupleClientUpdateAllowed(coupleId);
       allow delete: if false;
     }
 
@@ -263,12 +376,16 @@ service cloud.firestore {
       allow read: if isAuthenticated() &&
         resource.data.inviter_id == request.auth.uid;
       allow create: if isAuthenticated() &&
-        request.resource.data.inviter_id == request.auth.uid;
+        request.resource.data.inviter_id == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        inviteBoundToInviterPendingCouple();
       // Inviter can update their own invite (cancel / mark expired) but
-      // cannot reassign it. Acceptance is server-side only.
+      // cannot reassign it or point it at another couple. Acceptance is
+      // server-side only.
       allow update: if isAuthenticated() &&
         resource.data.inviter_id == request.auth.uid &&
-        request.resource.data.inviter_id == resource.data.inviter_id;
+        request.resource.data.inviter_id == resource.data.inviter_id &&
+        request.resource.data.couple_id == resource.data.couple_id;
       allow delete: if false;
     }
 
@@ -301,7 +418,16 @@ service cloud.firestore {
       allow create: if isAuthenticated() &&
         isCoupleMember(request.resource.data.couple_id) &&
         request.resource.data.source == 'explore';
-      allow update: if isCoupleMember(resource.data.couple_id);
+      // M1: clients may bump counters, status, skip marks, and timestamps.
+      // Ownership keys stay frozen.
+      allow update: if isCoupleMember(resource.data.couple_id) &&
+        request.resource.data.couple_id == resource.data.couple_id &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'response_count', 'updated_at',
+          'first_response_at', 'first_responder_id',
+          'status', 'second_response_at', 'completed_at',
+          'skipped_by'
+        ]);
       allow delete: if false;
     }
 
@@ -317,14 +443,27 @@ service cloud.firestore {
         (isOwner(resource.data.user_id) ||
           isCoupleMember(resource.data.couple_id));
 
-      // Can create own response
+      // Can create own response for an assignment that belongs to this couple
       allow create: if isAuthenticated() &&
         isOwner(request.resource.data.user_id) &&
-        isCoupleMember(request.resource.data.couple_id);
+        isCoupleMember(request.resource.data.couple_id) &&
+        responseAssignmentMatchesCouple();
 
-      // Can update own response (draft edits OR feedback on submitted)
+      // Can update own response (submit retry overwrite OR feedback).
+      // couple_id / user_id / assignment_id stay frozen.
       allow update: if isAuthenticated() &&
-        isOwner(resource.data.user_id);
+        isOwner(resource.data.user_id) &&
+        request.resource.data.user_id == resource.data.user_id &&
+        request.resource.data.couple_id == resource.data.couple_id &&
+        request.resource.data.assignment_id == resource.data.assignment_id &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'prompt_id', 'prompt_text', 'category',
+          'response_text', 'response_score', 'image_url',
+          'status', 'submitted_at',
+          'emotional_response', 'talked_about_it',
+          'response_length', 'time_to_respond_seconds',
+          'created_at', 'updated_at'
+        ]);
 
       allow delete: if false;
     }
@@ -528,7 +667,11 @@ service cloud.firestore {
         isCoupleMember(request.resource.data.couple_id);
 
       allow update: if isAuthenticated() &&
-        isCoupleMember(resource.data.couple_id);
+        isCoupleMember(resource.data.couple_id) &&
+        request.resource.data.couple_id == resource.data.couple_id &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'is_deleted', 'updated_at'
+        ]);
 
       allow delete: if false; // Soft delete only
     }
