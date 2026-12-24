@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { TodaySpark } from '@components';
 import { useSpark } from '@hooks/useEngines';
 import { colors } from '@config/theme';
+import { featureRoute } from '@/components/featureRoute';
 
-export default function TodaysSparkScreen() {
+function TodaysSparkScreen() {
   const { sendSpark, isSending } = useSpark();
 
   const handleSend = async (word: string) => {
@@ -31,3 +32,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.background,
   },
 });
+
+// engines is flagged off for v1. Hiding the tab hides the entrance; this
+// makes the route itself unreachable, so the screen never mounts and its
+// hooks never run. See src/components/featureRoute.tsx.
+export default featureRoute('engines', TodaysSparkScreen);

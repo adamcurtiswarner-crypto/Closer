@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useTranslation } from 'react-i18next';
 import { db } from '@/config/firebase';
 import { Icon } from './Icon';
 import { useAuth } from '@/hooks/useAuth';
@@ -9,13 +10,13 @@ import { usePersonalize } from '@/hooks/usePersonalize';
 import { logEvent } from '@/services/analytics';
 import { logger } from '@/utils/logger';
 import { todayLocalISO } from '@/utils/localDate';
-import { pickDailyAction, type DailyAction } from '@/utils/dailyActions';
+import { pickDailyAction } from '@/utils/dailyActions';
 import { colors, radius, shadow, spacing, typography } from '@/config/theme';
 
-const TYPE_LABELS: Record<string, string> = {
-  say: 'SAY IT',
-  do: 'DO IT',
-  notice: 'NOTICE IT',
+const TYPE_LABEL_KEYS: Record<string, string> = {
+  say: 'tryThis.say',
+  do: 'tryThis.do',
+  notice: 'tryThis.notice',
 };
 
 interface TryThisCardProps {
@@ -23,6 +24,7 @@ interface TryThisCardProps {
 }
 
 export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const personalize = usePersonalize();
   const [feedback, setFeedback] = useState<'landed' | 'missed' | null>(null);
@@ -30,7 +32,9 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
 
   const action = pickDailyAction(partnerLoveLanguage);
   const personalizedText = personalize(action.text);
-  const typeLabel = TYPE_LABELS[action.type] || action.type;
+  const typeLabel = TYPE_LABEL_KEYS[action.type]
+    ? t(TYPE_LABEL_KEYS[action.type])
+    : action.type;
 
   // Create-only rules (`allow update: if false`) mean a remount that forgets
   // today's tap will hit PERMISSION_DENIED on the next write. Hydrate the
@@ -109,7 +113,7 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Icon name="sparkle" size="sm" color={colors.accent.primary} weight="bold" />
-          <Text style={styles.headerTitle}>Try this today</Text>
+          <Text style={styles.headerTitle}>{t('tryThis.title')}</Text>
         </View>
         <View style={styles.typeBadge}>
           <Text style={styles.typeText}>{typeLabel}</Text>
@@ -129,10 +133,10 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
             onPress={() => handleFeedback('landed')}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="It landed"
+            accessibilityLabel={t('tryThis.landedA11y')}
           >
             <Icon name="heart" size="sm" color={colors.semantic.successText} weight="bold" />
-            <Text style={styles.feedbackLabel}>Landed</Text>
+            <Text style={styles.feedbackLabel}>{t('tryThis.landed')}</Text>
           </TouchableOpacity>
 
           <View style={styles.feedbackDivider} />
@@ -142,10 +146,10 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
             onPress={() => handleFeedback('missed')}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Not this time"
+            accessibilityLabel={t('tryThis.missed')}
           >
             <Icon name="hourglass" size="sm" color={colors.text.secondary} weight="light" />
-            <Text style={styles.feedbackLabelMuted}>Not this time</Text>
+            <Text style={styles.feedbackLabelMuted}>{t('tryThis.missed')}</Text>
           </TouchableOpacity>
         </Animated.View>
       ) : (
@@ -155,7 +159,7 @@ export function TryThisCard({ partnerLoveLanguage }: TryThisCardProps) {
                 day-of-year pick and nothing reads action_feedback yet.
                 "More like this coming" was a promise the code does not
                 keep, so the copy says only what is true. */}
-            {feedback === 'landed' ? 'Noted.' : 'Got it.'}
+            {feedback === 'landed' ? t('tryThis.noted') : t('tryThis.gotIt')}
           </Text>
         </Animated.View>
       )}

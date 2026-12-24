@@ -151,11 +151,7 @@ export function UsTogether() {
                   <Text style={styles.weekBrightestLabel} maxFontSizeMultiplier={1.4}>
                     {t('hearth.week.brightest')}
                   </Text>
-                  <Text
-                    style={styles.weekBrightestPrompt}
-                    numberOfLines={2}
-                    maxFontSizeMultiplier={1.4}
-                  >
+                  <Text style={styles.weekBrightestPrompt}>
                     {week.brightest.promptText}
                   </Text>
                 </View>

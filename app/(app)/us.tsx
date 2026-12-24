@@ -18,7 +18,7 @@ import {
   useMarkDiscussed,
   type HearthCompletion,
 } from '@/hooks/useHearth';
-import { deriveAlignment, deriveRadarData, movementPicks, type CategoryAlignment } from '@/utils/alignment';
+import { deriveAlignment, deriveRadarData, movementPicks } from '@/utils/alignment';
 import { deriveUsView } from '@/utils/usView';
 import { deriveReactionSignals } from '@/utils/reactionSignals';
 import { getLoveLanguageTips } from '@/utils/loveLanguageTips';
@@ -192,55 +192,6 @@ export default function UsScreen() {
     router.push({ pathname: '/(app)/hearth', params: { category } });
   };
 
-  const renderAlignmentRow = (alignment: CategoryAlignment, index: number) => {
-    const categoryLabel = getCategoryByType(alignment.category)?.label ?? alignment.category;
-    // Category-specific prompt: us.prompts.<state>.<category>, fallback to state label
-    const promptKey = alignment.state === 'early'
-      ? 'us.prompts.early'
-      : `us.prompts.${alignment.state}.${alignment.category}`;
-    const prompt = t(promptKey);
-    // If the key didn't resolve (returns the key itself), fall back to state text
-    const displayText = prompt !== promptKey ? prompt : t(`us.state.${alignment.state}`);
-    const ctaText = t(`us.cta.${alignment.state}`);
-    return (
-      <Animated.View
-        key={alignment.category}
-        entering={FadeInUp.duration(400).delay(200 + index * 60)}
-      >
-        <TouchableOpacity
-          style={styles.alignmentRow}
-          onPress={() => !locked && openCategory(alignment.category)}
-          disabled={locked}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={locked ? categoryLabel : undefined}
-          testID={`us-alignment-${alignment.category}`}
-        >
-          <View style={styles.alignmentInfo}>
-            <Text style={styles.alignmentCategory}>{categoryLabel}</Text>
-            {locked ? (
-              <View
-                accessible={false}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                <Text style={[styles.alignmentState, styles.blurredState]}>
-                  {displayText}
-                </Text>
-              </View>
-            ) : (
-              <>
-                <Text style={styles.alignmentState}>{displayText}</Text>
-                <Text style={styles.alignmentCta}>{ctaText}</Text>
-              </>
-            )}
-          </View>
-          {!locked && <Icon name="caret-right" size="sm" color={colors.text.muted} />}
-        </TouchableOpacity>
-      </Animated.View>
-    );
-  };
-
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
@@ -289,12 +240,12 @@ export default function UsScreen() {
           <Animated.View entering={FadeInUp.duration(400).delay(100)} style={styles.pulseRow}>
             <View style={styles.pulseItem}>
               <Text style={styles.pulseNumber}>{monthly.answered}</Text>
-              <Text style={styles.pulseLabel}>answered</Text>
+              <Text style={styles.pulseLabel}>{t('us.pulseAnswered')}</Text>
             </View>
             {tendedCount > 0 && (
               <View style={styles.pulseItem}>
                 <Text style={styles.pulseNumber}>{tendedCount}</Text>
-                <Text style={styles.pulseLabel}>tended</Text>
+                <Text style={styles.pulseLabel}>{t('us.pulseTended')}</Text>
               </View>
             )}
             {/* Not a link any more: the couch queue lives further down this
@@ -303,7 +254,7 @@ export default function UsScreen() {
             {queue.length > 0 && (
               <View style={styles.pulseItem}>
                 <Text style={[styles.pulseNumber, { color: colors.accent.primaryText }]}>{queue.length}</Text>
-                <Text style={[styles.pulseLabel, { color: colors.accent.primaryText }]}>waiting</Text>
+                <Text style={[styles.pulseLabel, { color: colors.accent.primaryText }]}>{t('us.pulseWaiting')}</Text>
               </View>
             )}
           </Animated.View>
@@ -471,9 +422,9 @@ export default function UsScreen() {
         {/* What lands — reaction learning signals (v1.5 #2) */}
         {!premiumLoading && !locked && reactionSignals.outliers.length > 0 && (
           <Animated.View entering={FadeInUp.duration(400).delay(300)} style={styles.section}>
-            <Text style={styles.sectionTitle}>What lands differently</Text>
+            <Text style={styles.sectionTitle}>{t('us.landsTitle')}</Text>
             <Text style={styles.sectionSubtitle}>
-              Categories where your reactions tell a different story
+              {t('us.landsSubtitle')}
             </Text>
             <View style={styles.card}>
               {reactionSignals.outliers.map((outlier) => (
@@ -539,13 +490,13 @@ export default function UsScreen() {
               if (!tips) return null;
               return (
                 <View style={styles.tipsSection}>
-                  <Text style={styles.tipLabel}>How you two work</Text>
+                  <Text style={styles.tipLabel}>{t('us.howYouWork')}</Text>
                   <Text style={styles.tipText}>{tips.theyNeed}</Text>
 
-                  <Text style={styles.tipLabel}>Try this week</Text>
+                  <Text style={styles.tipLabel}>{t('us.tryThisWeek')}</Text>
                   <Text style={styles.tipText}>{tips.tryThis}</Text>
 
-                  <Text style={styles.tipLabel}>Watch for</Text>
+                  <Text style={styles.tipLabel}>{t('us.watchFor')}</Text>
                   <Text style={styles.tipText}>{tips.watchFor}</Text>
                 </View>
               );

@@ -352,7 +352,7 @@ export function CompletionMoment({
             <Animated.View entering={enterFade(REVEAL_T.EYEBROW, EYEBROW_FADE_MS)}>
               <View style={styles.headerRow}>
                 <Icon name="sparkle" size="lg" color={colors.accent.primary} weight="fill" />
-                <Text style={styles.header}>You both answered</Text>
+                <Text style={styles.header}>{t('today.youBothAnswered')}</Text>
               </View>
             </Animated.View>
 

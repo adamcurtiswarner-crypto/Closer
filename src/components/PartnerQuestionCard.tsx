@@ -45,7 +45,7 @@ export function PartnerQuestionCard({
       >
         <View style={styles.textWrap}>
           <Text style={styles.eyebrow}>{eyebrow}</Text>
-          <Text style={styles.promptText} numberOfLines={2}>
+          <Text style={styles.promptText}>
             {questionCount > 1
               ? t('today.questionsWaiting', { count: questionCount })
               : promptText}

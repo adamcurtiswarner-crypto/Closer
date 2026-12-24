@@ -161,7 +161,7 @@
       "startNow": "Start now"
     },
     "valueProp": {
-      "title": "Stay connected in\njust 5 minutes a day",
+      "title": "Stay connected in\njust two minutes a day",
       "subtitle": "One thoughtful question, answered together.\nThat's all it takes to stay close.",
       "featureDaily": "One prompt a day, made for the two of you",
       "featurePrivate": "Private by design — just you and your partner",
@@ -178,9 +178,9 @@
     "goodAfternoon": "Good afternoon",
     "goodEvening": "Good evening",
     "promptOnWay": "Your prompt is on its way",
-    "emptyTitle": "Today's 5-minute connection",
+    "emptyTitle": "Today's two-minute connection",
     "emptySubtitle": "Your prompt is on the way",
-    "promptBadge": "~5 min",
+    "promptBadge": "~2 min",
     "arrivesEachMorning": "A new question arrives each morning.",
     "checkBackSoon": "Check back soon",
     "getTodaysPrompt": "Get today's prompt",
@@ -244,7 +244,10 @@
     "openDayAnswersFailed": "Couldn't load the answers.",
     "stillOpen": "Still open — {{day}}",
     "scaleNotePlaceholder": "What's one moment behind that number?",
-    "chooseNumber": "Choose a number first"
+    "chooseNumber": "Choose a number first",
+    "saveErrorTitle": "Could not save your response",
+    "saveErrorBody": "Please check your connection and try again.",
+    "youBothAnswered": "You both answered"
   },
   "memories": {
     "title": "Memories",
@@ -512,7 +515,10 @@
     "startErrorBody": "Something went wrong. Please try again.",
     "saveErrorTitle": "Could not save your response",
     "saveErrorBody": "Please check your connection and try again.",
-    "answersLoadFailed": "Couldn't load the answers."
+    "answersLoadFailed": "Couldn't load the answers.",
+    "revisit": "Revisit",
+    "bothAnswered": "Both answered",
+    "moreAnswered": "{{count}} more answered questions"
   },
   "dateNights": {
     "title": "Date Nights",
@@ -811,7 +817,15 @@
     "formingCount": "{{count}} of {{needed}}",
     "summaryAllCloseOne": "You're close on the one dimension you've answered so far.",
     "summaryLeadOne": "You're close on one dimension. This one stands out.",
-    "summaryLeadOnly": "This is the one that stands out so far."
+    "summaryLeadOnly": "This is the one that stands out so far.",
+    "pulseAnswered": "answered",
+    "pulseTended": "tended",
+    "pulseWaiting": "waiting",
+    "landsTitle": "What lands differently",
+    "landsSubtitle": "Categories where your reactions tell a different story",
+    "howYouWork": "How you two work",
+    "tryThisWeek": "Try this week",
+    "watchFor": "Watch for"
   },
   "followUpSource": {
     "stripGap": "{{when}} · {{gap}} apart",
@@ -822,5 +836,42 @@
     "apart": "points apart",
     "show": "Show the question this came from",
     "hide": "Hide the question this came from"
+  },
+  "tryThis": {
+    "title": "Try this today",
+    "say": "SAY IT",
+    "do": "DO IT",
+    "notice": "NOTICE IT",
+    "landed": "Landed",
+    "landedA11y": "It landed",
+    "missed": "Not this time",
+    "noted": "Noted.",
+    "gotIt": "Got it."
+  },
+  "partnership": {
+    "title": "PARTNERSHIP",
+    "partner": "Partner",
+    "account": "Account",
+    "connectedSince": "Connected since",
+    "signedInWithApple": "Signed in with Apple",
+    "disconnecting": "Disconnecting...",
+    "disconnectPartner": "Disconnect partner",
+    "inviteCode": "Invite code",
+    "shareInvite": "Share invite",
+    "share": "Share",
+    "cancelling": "Cancelling...",
+    "cancelInvite": "Cancel invite",
+    "creatingInvite": "Creating invite...",
+    "invitePartner": "Invite partner",
+    "cancelInviteTitle": "Cancel Invite",
+    "cancelInviteBody": "Are you sure you want to cancel this invite?",
+    "keepInvite": "Keep Invite",
+    "disconnectTitle": "Disconnect Partner",
+    "disconnectBody": "Are you sure you want to disconnect from your partner? This will remove your connection and you will need to reconnect with a new invite code.",
+    "disconnect": "Disconnect",
+    "createInviteFailedTitle": "Could not create the invite",
+    "cancelInviteFailedTitle": "Could not cancel the invite",
+    "disconnectFailedTitle": "Could not disconnect",
+    "actionFailedBody": "Check your connection and try again."
   }
 }

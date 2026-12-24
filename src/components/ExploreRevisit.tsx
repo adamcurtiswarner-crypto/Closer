@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
+import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import { usePersonalize } from '@/hooks/usePersonalize';
 import type { ExploreAssignment } from '@/hooks/useExplorePrompts';
@@ -17,6 +18,7 @@ interface ExploreRevisitProps {
  */
 export function ExploreRevisit({ assignments, onPress }: ExploreRevisitProps) {
   const personalize = usePersonalize();
+  const { t } = useTranslation();
 
   if (assignments.length === 0) return null;
 
@@ -24,7 +26,7 @@ export function ExploreRevisit({ assignments, onPress }: ExploreRevisitProps) {
     <Animated.View entering={FadeInUp.duration(400).delay(200)}>
       <View style={styles.header}>
         <Icon name="clock-counter-clockwise" size="sm" color={colors.text.secondary} weight="bold" />
-        <Text style={styles.headerText}>Revisit</Text>
+        <Text style={styles.headerText}>{t('explore.revisit')}</Text>
         <Text style={styles.countBadge}>{assignments.length}</Text>
       </View>
 
@@ -39,12 +41,12 @@ export function ExploreRevisit({ assignments, onPress }: ExploreRevisitProps) {
             activeOpacity={0.7}
             accessibilityRole="button"
           >
-            <Text style={styles.promptText} numberOfLines={2}>
+            <Text style={styles.promptText}>
               {personalize(a.promptText)}
             </Text>
             <View style={styles.meta}>
               <Icon name="checks" size={14} color={colors.semantic.success} />
-              <Text style={styles.metaText}>Both answered</Text>
+              <Text style={styles.metaText}>{t('explore.bothAnswered')}</Text>
               <Icon name="caret-right" size={14} color={colors.text.muted} />
             </View>
           </TouchableOpacity>
@@ -53,7 +55,7 @@ export function ExploreRevisit({ assignments, onPress }: ExploreRevisitProps) {
 
       {assignments.length > 10 && (
         <Text style={styles.moreText}>
-          {assignments.length - 10} more answered questions
+          {t('explore.moreAnswered', { count: assignments.length - 10 })}
         </Text>
       )}
     </Animated.View>

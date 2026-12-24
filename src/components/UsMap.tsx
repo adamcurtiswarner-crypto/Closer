@@ -115,7 +115,7 @@ export function UsMap({
             accessibilityRole="button"
             testID={`us-row-${row.category}`}
           >
-            <Text style={styles.rowName} numberOfLines={2} maxFontSizeMultiplier={1.4}>
+            <Text style={styles.rowName}>
               {categoryLabel(row.category)}
             </Text>
             <ScoreGapScale
@@ -124,11 +124,7 @@ export function UsMap({
               partnerName={partnerName}
               variant="strip"
             />
-            <Text
-              style={[styles.rowMovement, { color: moveColor }]}
-              maxFontSizeMultiplier={1.2}
-              numberOfLines={1}
-            >
+            <Text style={[styles.rowMovement, { color: moveColor }]}>
               {movementLabel(move)}
             </Text>
           </TouchableOpacity>
@@ -137,7 +133,7 @@ export function UsMap({
 
       {stillForming.map((item) => (
         <View key={item.category} style={styles.quietRow} testID={`us-forming-${item.category}`}>
-          <Text style={styles.quietName} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+          <Text style={styles.quietName}>
             {categoryLabel(item.category)}
           </Text>
           <Text style={styles.quietCount} maxFontSizeMultiplier={1.2}>

@@ -84,7 +84,7 @@ export function OpenDayChip({
           testID="open-day-chip-sealed"
         >
           <Icon name="lock" size={16} color={colors.text.muted} weight="light" />
-          <Text style={[styles.text, styles.textMuted]} numberOfLines={2}>
+          <Text style={[styles.text, styles.textMuted]}>
             {label}
           </Text>
         </View>
@@ -112,7 +112,7 @@ export function OpenDayChip({
           size={16}
           color={colors.accent.primary}
         />
-        <Text style={styles.text} numberOfLines={2}>
+        <Text style={styles.text}>
           {label}
         </Text>
         <Icon name="caret-right" size={14} color={colors.text.muted} />

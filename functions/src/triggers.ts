@@ -431,7 +431,7 @@ async function handleResponseSubmitted(
           } else {
             await sendPushNotification(partnerId, {
               title: responderName,
-              body: "answered today's prompt. Your turn \u2014 takes 2 minutes.",
+              body: "answered today's prompt. Your turn \u2014 takes about two minutes.",
             }, { type: 'partner_responded' });
           }
 

@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./src/assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "updates": {
       "url": "https://u.expo.dev/ed4dbe48-8597-4a51-8580-3402ea568d2f"
     },
@@ -86,7 +86,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Stoke uses your calendar to schedule date nights and reminders."
+          "calendarPermission": "Stoke uses your calendar to add relationship reminders."
         }
       ],
       "expo-localization",

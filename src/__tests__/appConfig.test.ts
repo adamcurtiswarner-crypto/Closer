@@ -14,7 +14,7 @@ describe('getShareMessage', () => {
   it('pre-answers the cost and effort objections', () => {
     const message = getShareMessage('ABC123');
     expect(message).toContain('free for you');
-    expect(message).toContain('three minutes');
+    expect(message).toContain('two minutes');
     expect(message).toContain('privately');
   });
 
