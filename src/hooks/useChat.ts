@@ -18,6 +18,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { uploadChatImage } from '@/services/imageUpload';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 import { logEvent } from '@/services/analytics';
 import { logger } from '@/utils/logger';
 import { containsCrisisLanguage } from '@/utils/safetyLexicon';
@@ -38,6 +40,7 @@ interface ChatMessageDoc {
   sender_id: string;
   text: string;
   image_url: string | null;
+  image_path?: string | null;
   type: 'text' | 'image';
   is_deleted: boolean;
   created_at: Timestamp;
@@ -71,15 +74,22 @@ export function useMessages() {
             id: docSnap.id,
             senderId: data.sender_id,
             text: data.is_deleted ? '[message removed]' : data.text,
-            imageUrl: data.image_url,
+            imageUrl: pickStoredMedia(data.image_path, data.image_url),
             type: data.type,
             isDeleted: data.is_deleted,
             createdAt: data.created_at?.toDate() ?? new Date(),
           });
         });
 
-        setMessages(msgs);
-        setIsLoading(false);
+        void Promise.all(
+          msgs.map(async (msg) => ({
+            ...msg,
+            imageUrl: await resolveStoredMedia(msg.imageUrl),
+          }))
+        ).then((resolved) => {
+          setMessages(resolved);
+          setIsLoading(false);
+        });
       },
       (error) => {
         logger.error('Error listening to chat messages:', error);
@@ -119,19 +129,19 @@ export function useLoadOlderMessages() {
       const snapshot = await getDocs(q);
       const olderMsgs: ChatMessage[] = [];
 
-      snapshot.forEach((docSnap) => {
+      for (const docSnap of snapshot.docs) {
         const data = docSnap.data() as ChatMessageDoc;
 
         olderMsgs.push({
           id: docSnap.id,
           senderId: data.sender_id,
           text: data.is_deleted ? '[message removed]' : data.text,
-          imageUrl: data.image_url,
+          imageUrl: await resolveStoredMedia(pickStoredMedia(data.image_path, data.image_url)),
           type: data.type,
           isDeleted: data.is_deleted,
           createdAt: data.created_at?.toDate() ?? new Date(),
         });
-      });
+      }
 
       return [...currentMessages, ...olderMsgs];
     },
@@ -157,10 +167,13 @@ export function useSendMessage() {
 
       const safetyMatch = text.trim().length > 0 && containsCrisisLanguage(text.trim());
       let imageUrl: string | null = null;
+      let imagePath: string | null = null;
       let messageType: 'text' | 'image' = 'text';
 
       if (imageUri) {
-        imageUrl = await uploadChatImage(coupleId, userId, imageUri);
+        const uploaded = await uploadChatImage(coupleId, userId, imageUri);
+        imageUrl = uploaded.downloadUrl;
+        imagePath = uploaded.path;
         messageType = text.trim() ? 'text' : 'image';
         logEvent('chat_image_sent');
       }
@@ -170,6 +183,7 @@ export function useSendMessage() {
         sender_id: userId,
         text: text.trim(),
         image_url: imageUrl,
+        image_path: imagePath,
         type: messageType,
         is_deleted: false,
         created_at: serverTimestamp(),

@@ -2,6 +2,7 @@ import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { db, APP_NAME, sendPushNotification, logEvent, reportError, runScheduled, isLiveCoupleMember } from './shared';
 import { setCoupleClaim } from './invites';
+import { rotateCoupleDownloadTokens } from './storageTokens';
 import { personalizeText } from './personalize';
 import {
   buildReadableExport,
@@ -146,6 +147,15 @@ export const deleteAccount = functions.https.onCall(async (data, context) => {
         }
       }
 
+      try {
+        await rotateCoupleDownloadTokens(userData.couple_id, memberIds, 'deleteAccount');
+      } catch (error) {
+        await reportError('deleteAccount:rotateTokens', error, {
+          userId,
+          coupleId: userData.couple_id,
+        });
+      }
+
       // Notify partner
       const partnerId = memberIds.find((id: string) => id !== userId);
       if (partnerId) {
@@ -211,7 +221,7 @@ export const cleanupDeletedAccounts = functions.pubsub
             .get();
           for (const responseDoc of responsesSnap.docs) {
             const rData = responseDoc.data();
-            if (rData.image_url && rData.couple_id && rData.assignment_id) {
+            if ((rData.image_url || rData.image_path) && rData.couple_id && rData.assignment_id) {
               try {
                 const bucket = admin.storage().bucket();
                 await bucket.file(`responses/${rData.couple_id}/${rData.assignment_id}/${userId}.jpg`).delete();
@@ -249,9 +259,11 @@ export const cleanupDeletedAccounts = functions.pubsub
               .get();
             for (const chatDoc of chatSnap.docs) {
               const chatData = chatDoc.data();
-              if (chatData.image_url) {
+              if (chatData.image_url || chatData.image_path) {
                 try {
-                  const filePath = storagePathFromDownloadUrl(chatData.image_url);
+                  const filePath = storagePathFromDownloadUrl(
+                    chatData.image_path || chatData.image_url
+                  );
                   if (filePath && isChatStoragePathForCouple(filePath, purgeCoupleId)) {
                     const bucket = admin.storage().bucket();
                     await bucket.file(filePath).delete();
@@ -268,7 +280,15 @@ export const cleanupDeletedAccounts = functions.pubsub
             }
           }
 
-          // Delete profile photo from Storage
+          // Delete profile photo from Storage. Live uploads use
+          // avatars/{userId}/profile.jpg; the legacy users/ prefix is
+          // still attempted so older objects are not left behind.
+          try {
+            const bucket = admin.storage().bucket();
+            await bucket.file(`avatars/${userId}/profile.jpg`).delete();
+          } catch (e) {
+            // Photo may not exist
+          }
           try {
             const bucket = admin.storage().bucket();
             await bucket.file(`users/${userId}/profile.jpg`).delete();
@@ -295,11 +315,16 @@ export const cleanupDeletedAccounts = functions.pubsub
 // ============================================
 
 /**
- * Decode a Firebase Storage download URL to an object path.
- * Returns null when the URL is missing or not a Storage download URL.
+ * Decode a stored media value to a Storage object path.
+ * Accepts a raw path (new uploads) or a legacy download URL.
+ * Returns null when the value is missing or not a Storage path/URL.
  */
 export function storagePathFromDownloadUrl(imageUrl: unknown): string | null {
   if (typeof imageUrl !== 'string' || imageUrl.length === 0) return null;
+  if (!/^https?:\/\//i.test(imageUrl)) {
+    if (imageUrl.includes('..') || imageUrl.includes('\\')) return null;
+    return imageUrl.replace(/^\/+/, '');
+  }
   try {
     const urlPath = new URL(imageUrl).pathname;
     const encoded = urlPath.split('/o/')[1]?.split('?')[0] || '';
@@ -574,7 +599,7 @@ export const anonymizeMyResponses = functions.https.onCall(async (data, context)
     const responseData = responseDoc.data();
 
     // Delete attached image from Storage
-    if (responseData.image_url && responseData.couple_id && responseData.assignment_id) {
+    if ((responseData.image_url || responseData.image_path) && responseData.couple_id && responseData.assignment_id) {
       try {
         const bucket = admin.storage().bucket();
         await bucket.file(`responses/${responseData.couple_id}/${responseData.assignment_id}/${userId}.jpg`).delete();
@@ -587,6 +612,7 @@ export const anonymizeMyResponses = functions.https.onCall(async (data, context)
       response_text: '[removed]',
       response_text_encrypted: '[removed]',
       image_url: null,
+      image_path: null,
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
     });
     anonymizedCount++;
@@ -616,13 +642,15 @@ export const anonymizeMyResponses = functions.https.onCall(async (data, context)
       const chatData = chatDoc.data();
 
       // Delete chat image from Storage
-      if (chatData.image_url) {
+      if (chatData.image_url || chatData.image_path) {
         try {
           const bucket = admin.storage().bucket();
-          // Extract path from URL
-          const urlPath = new URL(chatData.image_url).pathname;
-          const filePath = decodeURIComponent(urlPath.split('/o/')[1]?.split('?')[0] || '');
-          if (filePath) await bucket.file(filePath).delete();
+          const filePath = storagePathFromDownloadUrl(
+            chatData.image_path || chatData.image_url
+          );
+          if (filePath && isChatStoragePathForCouple(filePath, userData.couple_id)) {
+            await bucket.file(filePath).delete();
+          }
         } catch (e) {
           // Image may not exist
         }
@@ -632,6 +660,7 @@ export const anonymizeMyResponses = functions.https.onCall(async (data, context)
         text: '[removed]',
         text_encrypted: '',
         image_url: null,
+        image_path: null,
         is_deleted: true,
         updated_at: admin.firestore.FieldValue.serverTimestamp(),
       });
@@ -725,6 +754,12 @@ export const unlinkCouple = functions.https.onCall(async (data, context) => {
     } catch (error) {
       await reportError('unlinkCouple:setCoupleClaim', error, { userId: memberId });
     }
+  }
+
+  try {
+    await rotateCoupleDownloadTokens(coupleId, memberIds, 'unlinkCouple');
+  } catch (error) {
+    await reportError('unlinkCouple:rotateTokens', error, { userId, coupleId });
   }
 
   // Cancel any pending invites for this couple

@@ -22,8 +22,12 @@ describe('matchClipboardInvite', () => {
       expect(matchClipboardInvite('ABC12')).toBeNull();
     });
 
+    it('matches an 8-character code', () => {
+      expect(matchClipboardInvite('ABC12345')).toEqual({ code: 'ABC12345', source: 'code' });
+    });
+
     it('rejects codes that are too long', () => {
-      expect(matchClipboardInvite('ABC1234')).toBeNull();
+      expect(matchClipboardInvite('ABC123456')).toBeNull();
     });
 
     it('rejects codes with punctuation', () => {

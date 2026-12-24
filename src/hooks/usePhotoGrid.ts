@@ -8,6 +8,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { useAuth } from './useAuth';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 
 export interface PhotoItem {
   id: string;
@@ -32,10 +34,11 @@ async function fetchResponsePhotos(coupleId: string): Promise<PhotoItem[]> {
     const data = doc.data();
     const responses = data.responses || [];
     for (const r of responses) {
-      if (r.image_url) {
+      const stored = pickStoredMedia(r.image_path, r.image_url);
+      if (stored) {
         photos.push({
           id: `response-${doc.id}-${r.user_id}`,
-          imageUrl: r.image_url,
+          imageUrl: stored,
           source: 'response',
           date: data.completed_at?.toDate() || new Date(),
           context: data.prompt_text || '',
@@ -56,12 +59,12 @@ async function fetchChatPhotos(coupleId: string): Promise<PhotoItem[]> {
   const snap = await getDocs(q);
 
   return snap.docs
-    .filter(doc => doc.data().image_url)
+    .filter(doc => pickStoredMedia(doc.data().image_path, doc.data().image_url))
     .map(doc => {
       const data = doc.data();
       return {
         id: `chat-${doc.id}`,
-        imageUrl: data.image_url,
+        imageUrl: pickStoredMedia(data.image_path, data.image_url) as string,
         source: 'chat' as const,
         date: data.created_at?.toDate() || new Date(),
         context: data.text || 'Chat photo',
@@ -80,7 +83,7 @@ async function fetchStandalonePhotos(coupleId: string): Promise<PhotoItem[]> {
     const data = doc.data();
     return {
       id: `standalone-${doc.id}`,
-      imageUrl: data.image_url,
+      imageUrl: pickStoredMedia(data.image_path, data.image_url) || '',
       source: 'standalone' as const,
       date: data.created_at?.toDate() || new Date(),
       context: data.caption || '',
@@ -109,8 +112,14 @@ export function usePhotoGrid() {
       const end = start + PAGE_SIZE;
       const page = allPhotos.slice(start, end);
       const nextOffset = end < allPhotos.length ? end : null;
+      const resolved = await Promise.all(
+        page.map(async (item) => ({
+          ...item,
+          imageUrl: (await resolveStoredMedia(item.imageUrl)) || item.imageUrl,
+        }))
+      );
 
-      return { items: page, nextOffset };
+      return { items: resolved, nextOffset };
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextOffset,

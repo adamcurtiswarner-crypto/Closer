@@ -84,19 +84,31 @@ export function showPhotoAccessDeniedAlert(t: (key: string) => string): void {
   ]);
 }
 
+export interface UploadedImage {
+  path: string;
+  downloadUrl: string;
+}
+
+async function uploadJpeg(path: string, uri: string): Promise<UploadedImage> {
+  const storageRef = ref(storage, path);
+  const bytes = await readFileAsBytes(uri);
+  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
+  // Dual-write support: keep a download URL so TestFlight build 75, which
+  // renders photo_url / image_url as an Image uri, still shows new photos
+  // until that binary is retired. New clients prefer the path.
+  const downloadUrl = await getDownloadURL(storageRef);
+  return { path, downloadUrl };
+}
+
 /**
  * Upload a profile photo for the current user.
- * Returns the download URL.
+ * Returns the Storage path and a legacy download URL.
  */
 export async function uploadProfilePhoto(
   userId: string,
   uri: string
-): Promise<string> {
-  const storageRef = ref(storage, `avatars/${userId}/profile.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+): Promise<UploadedImage> {
+  return uploadJpeg(`avatars/${userId}/profile.jpg`, uri);
 }
 
 /**
@@ -108,12 +120,8 @@ export async function uploadResponsePhoto(
   assignmentId: string,
   userId: string,
   uri: string
-): Promise<string> {
-  const storageRef = ref(storage, `responses/${coupleId}/${assignmentId}/${userId}.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+): Promise<UploadedImage> {
+  return uploadJpeg(`responses/${coupleId}/${assignmentId}/${userId}.jpg`, uri);
 }
 
 /**
@@ -124,13 +132,9 @@ export async function uploadChatImage(
   coupleId: string,
   userId: string,
   uri: string
-): Promise<string> {
+): Promise<UploadedImage> {
   const messageId = Date.now().toString(36);
-  const storageRef = ref(storage, `chat/${coupleId}/${messageId}_${userId}.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+  return uploadJpeg(`chat/${coupleId}/${messageId}_${userId}.jpg`, uri);
 }
 
 /**
@@ -142,12 +146,8 @@ export async function uploadPartnerPhoto(
   coupleId: string,
   userId: string,
   uri: string
-): Promise<string> {
-  const storageRef = ref(storage, `partner-photos/${coupleId}/${userId}.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+): Promise<UploadedImage> {
+  return uploadJpeg(`partner-photos/${coupleId}/${userId}.jpg`, uri);
 }
 
 /**
@@ -158,12 +158,8 @@ export async function uploadStandalonePhoto(
   coupleId: string,
   photoId: string,
   uri: string
-): Promise<string> {
-  const storageRef = ref(storage, `photos/${coupleId}/${photoId}.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+): Promise<UploadedImage> {
+  return uploadJpeg(`photos/${coupleId}/${photoId}.jpg`, uri);
 }
 
 /**
@@ -174,10 +170,6 @@ export async function uploadMilestonePhoto(
   coupleId: string,
   milestoneId: string,
   uri: string
-): Promise<string> {
-  const storageRef = ref(storage, `milestones/${coupleId}/${milestoneId}.jpg`);
-  const bytes = await readFileAsBytes(uri);
-
-  await uploadBytesResumable(storageRef, bytes, { contentType: 'image/jpeg' });
-  return getDownloadURL(storageRef);
+): Promise<UploadedImage> {
+  return uploadJpeg(`milestones/${coupleId}/${milestoneId}.jpg`, uri);
 }

@@ -15,46 +15,71 @@ service firebase.storage {
 
     function isValidImage() {
       return request.resource.size < 10 * 1024 * 1024
-             && request.resource.contentType.matches('image/.*');
+             && request.resource.contentType.matches('image/(jpeg|png|heic|webp)');
     }
 
-    // User profile photos: any authenticated user can read (profile photos
-    // are shown to partners before/around pairing). Only the owner writes.
+    // User profile photos. Reads stay open to any authenticated user:
+    // Storage rules cannot read Firestore, and the current custom claims
+    // only carry coupleId (not partner uid). Restricting reads to self +
+    // partner would need a partnerId claim that build 75 does not refresh
+    // for this purpose, and partner avatars are shown around pairing.
+    // Only the owner writes or deletes.
     match /avatars/{userId}/{fileName} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow create, update: if request.auth != null
                    && request.auth.uid == userId
                    && isValidImage();
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Partner photos: couple members only.
+    // Partner photos: couple members read. Writes are owner-scoped because
+    // the live upload path is partner-photos/{coupleId}/{userId}.jpg.
     match /partner-photos/{coupleId}/{fileName} {
       allow read: if isCoupleMember(coupleId);
-      allow write: if isCoupleMember(coupleId) && isValidImage();
+      allow create, update: if isCoupleMember(coupleId)
+                   && fileName.matches(request.auth.uid + '\\.jpg')
+                   && isValidImage();
+      allow delete: if isCoupleMember(coupleId)
+                   && fileName.matches(request.auth.uid + '\\.jpg');
     }
 
-    // Prompt response photos: couple members only.
+    // Prompt response photos: couple members read. Writes are owner-scoped
+    // because the live upload path is responses/{coupleId}/{assignmentId}/{userId}.jpg.
     match /responses/{coupleId}/{assignmentId}/{fileName} {
       allow read: if isCoupleMember(coupleId);
-      allow write: if isCoupleMember(coupleId) && isValidImage();
+      allow create, update: if isCoupleMember(coupleId)
+                   && fileName.matches(request.auth.uid + '\\.jpg')
+                   && isValidImage();
+      allow delete: if isCoupleMember(coupleId)
+                   && fileName.matches(request.auth.uid + '\\.jpg');
     }
 
-    // Chat images: couple members only.
+    // Chat images: couple members read. Writes are owner-scoped because
+    // the live upload path is chat/{coupleId}/{messageId}_{userId}.jpg.
     match /chat/{coupleId}/{fileName} {
       allow read: if isCoupleMember(coupleId);
-      allow write: if isCoupleMember(coupleId) && isValidImage();
+      allow create, update: if isCoupleMember(coupleId)
+                   && fileName.matches('.*_' + request.auth.uid + '\\.jpg')
+                   && isValidImage();
+      allow delete: if isCoupleMember(coupleId)
+                   && fileName.matches('.*_' + request.auth.uid + '\\.jpg');
     }
 
-    // Album photos: couple members only.
+    // Album photos: couple members only. The live filename is a Firestore
+    // photo doc id, not request.auth.uid, so owner-scoped writes would
+    // break existing objects. Feature is hidden in v1.
     match /photos/{coupleId}/{fileName} {
       allow read: if isCoupleMember(coupleId);
-      allow write: if isCoupleMember(coupleId) && isValidImage();
+      allow create, update: if isCoupleMember(coupleId) && isValidImage();
+      allow delete: if isCoupleMember(coupleId);
     }
 
-    // Milestone photos: couple members only.
+    // Milestone photos: couple members only. Same filename constraint as
+    // album photos. Feature is hidden in v1.
     match /milestones/{coupleId}/{fileName} {
       allow read: if isCoupleMember(coupleId);
-      allow write: if isCoupleMember(coupleId) && isValidImage();
+      allow create, update: if isCoupleMember(coupleId) && isValidImage();
+      allow delete: if isCoupleMember(coupleId);
     }
 
     // Deny everything else

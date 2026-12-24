@@ -17,6 +17,8 @@ import { V1_PROMPT_CATEGORIES, toV1Category } from '@/config/promptCategories';
 import { logEvent } from '@/services/analytics';
 import { logger } from '@/utils/logger';
 import { resolveSignal, type HearthSignal } from '@/utils/hearthSignal';
+import { pickStoredMedia } from '@/utils/storageUri';
+import { resolveStoredMedia } from '@/services/storageUri';
 import { mapClarify, type ClarifyExchange } from './useClarify';
 import { useAuth } from './useAuth';
 
@@ -102,7 +104,7 @@ export function mapCompletion(id: string, data: Record<string, any>): HearthComp
     userId: r?.user_id ?? '',
     responseText: r?.response_text ?? '',
     responseScore: typeof r?.response_score === 'number' ? r.response_score : null,
-    imageUrl: r?.image_url ?? null,
+    imageUrl: pickStoredMedia(r?.image_path, r?.image_url),
     submittedAt: toDate(r?.submitted_at),
   }));
 
@@ -404,7 +406,22 @@ export function useHearth() {
       completionsQuery,
       (snap) => {
         const completions = snap.docs.map((d) => mapCompletion(d.id, d.data()));
+        // Paint immediately with stored values (legacy https URLs render as-is),
+        // then replace path values with resolved download URLs.
         queryClient.setQueryData(['hearth', coupleId], completions);
+        void Promise.all(
+          completions.map(async (completion) => ({
+            ...completion,
+            responses: await Promise.all(
+              completion.responses.map(async (entry) => ({
+                ...entry,
+                imageUrl: await resolveStoredMedia(entry.imageUrl),
+              }))
+            ),
+          }))
+        ).then((resolved) => {
+          queryClient.setQueryData(['hearth', coupleId], resolved);
+        });
       },
       (error) => {
         logger.reportQueryDenied('useHearth.listener', error);

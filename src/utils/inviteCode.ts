@@ -3,8 +3,9 @@
 // so join-link host handling stays in one place.
 import { extractInviteCode } from '@/utils/inviteLink';
 
-// Codes are 6 characters, A-Z and 2-9 (see useCouple generateInviteCode).
-const CODE_SHAPE = /^[A-Z0-9]{6}$/;
+// Legacy production codes are 6 characters. New server-generated codes are 8.
+// Accept 6-8 so a partner on this client can still join a build 75 invite.
+const CODE_SHAPE = /^[A-Z0-9]{6,8}$/;
 
 export interface ClipboardInviteMatch {
   code: string;

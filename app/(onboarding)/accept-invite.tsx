@@ -42,7 +42,7 @@ export default function AcceptInviteScreen() {
 
   // Handle code from deep link params
   useEffect(() => {
-    if (codeParam && codeParam.length === 6) {
+    if (codeParam && codeParam.length >= 6 && codeParam.length <= 8) {
       setCode(codeParam.toUpperCase());
     }
   }, [codeParam]);
@@ -81,7 +81,8 @@ export default function AcceptInviteScreen() {
   useEffect(() => {
     if (
       codeParam &&
-      code.length === 6 &&
+      code.length >= 6 &&
+      code.length <= 8 &&
       !hasAutoSubmitted.current &&
       !acceptInvite.isPending
     ) {
@@ -125,7 +126,7 @@ export default function AcceptInviteScreen() {
   };
 
   const handleAccept = async () => {
-    if (code.length !== 6) {
+    if (code.length < 6 || code.length > 8) {
       setInviteError({
         title: t('onboarding.acceptInvite.invalidCode'),
         body: t('onboarding.acceptInvite.enterSixChar'),
@@ -187,11 +188,11 @@ export default function AcceptInviteScreen() {
             onChangeText={(text) => {
               setClipboardFilled(false);
               setInviteError(null);
-              setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+              setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
             }}
             autoCapitalize="characters"
             autoCorrect={false}
-            maxLength={6}
+            maxLength={8}
           />
           {clipboardFilled && (
             <Animated.Text entering={FadeIn.duration(300)} style={styles.clipboardHint}>
@@ -205,7 +206,7 @@ export default function AcceptInviteScreen() {
             title={t('onboarding.acceptInvite.join')}
             onPress={handleAccept}
             loading={acceptInvite.isPending}
-            disabled={code.length !== 6}
+            disabled={code.length < 6 || code.length > 8}
           />
         </Animated.View>
 

@@ -14,6 +14,8 @@ import { db } from '@/config/firebase';
 import { useAuth } from './useAuth';
 import { logEvent } from '@/services/analytics';
 import { uploadMilestonePhoto } from '@/services/imageUpload';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 
 export type MilestoneCategory =
   | 'anniversary'
@@ -69,19 +71,19 @@ export function useMilestones() {
       );
       const snap = await getDocs(q);
 
-      return snap.docs.map(d => {
+      return Promise.all(snap.docs.map(async (d) => {
         const data = d.data();
         return {
           id: d.id,
           title: data.title,
           category: data.category,
           description: data.description || null,
-          imageUrl: data.image_url || null,
+          imageUrl: await resolveStoredMedia(pickStoredMedia(data.image_path, data.image_url)),
           date: data.date?.toDate() || new Date(),
           createdBy: data.created_by,
           createdAt: data.created_at?.toDate() || new Date(),
         };
-      });
+      }));
     },
     enabled: !!user?.coupleId,
     staleTime: 5 * 60 * 1000,
@@ -110,10 +112,10 @@ export function useCreateMilestone() {
       );
 
       if (input.imageUri) {
-        const imageUrl = await uploadMilestonePhoto(user.coupleId, milestoneRef.id, input.imageUri);
+        const uploaded = await uploadMilestonePhoto(user.coupleId, milestoneRef.id, input.imageUri);
         await updateDoc(
           doc(db, 'couples', user.coupleId, 'milestones', milestoneRef.id),
-          { image_url: imageUrl },
+          { image_url: uploaded.downloadUrl, image_path: uploaded.path },
         );
       }
 

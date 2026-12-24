@@ -133,7 +133,7 @@
 
   <script>
     (function () {
-      var match = window.location.pathname.match(/\/join\/([A-Za-z0-9]{6})\/?$/);
+      var match = window.location.pathname.match(/\/join\/([A-Za-z0-9]{6,8})\/?$/);
       var code = match ? match[1].toUpperCase() : null;
 
       // Optional ?from={inviter first name}. Rendered ONLY via textContent —

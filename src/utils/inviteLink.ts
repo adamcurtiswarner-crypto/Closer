@@ -10,7 +10,7 @@ export const INVITE_LINK_HOSTS = ['stoke-5f762.web.app', 'link.getstoke.io'] as 
 
 export const INVITE_LINK_DOMAIN: string = INVITE_LINK_HOSTS[0];
 
-const CODE_PATTERN = '([A-Z0-9]{6})(?![A-Z0-9])';
+const CODE_PATTERN = '([A-Z0-9]{6,8})(?![A-Z0-9])';
 
 // stoke://join/CODE (closer:// kept for backward compat)
 const CUSTOM_SCHEME_REGEX = new RegExp(`(?:stoke|closer)://join/${CODE_PATTERN}`, 'i');
@@ -36,7 +36,7 @@ export function buildInviteLink(code: string, from?: string | null): string {
 }
 
 /**
- * Extracts a 6-character invite code from any supported deep link URL.
+ * Extracts a 6-8 character invite code from any supported deep link URL.
  * Returns null when the URL is not an invite link.
  */
 export function extractInviteCode(url: string): string | null {

@@ -48,6 +48,7 @@ describe('v1 export barrel scope (see functions/V1-SCOPE.md)', () => {
     'cleanupDeletedAccounts',
     'unlinkCouple',
     'acceptInvite',
+    'createInvite',
     'generateAIPrompts',
     'autoGeneratePrompts',
     'cleanupCoachingInsights',

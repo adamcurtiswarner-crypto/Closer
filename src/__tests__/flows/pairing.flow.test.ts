@@ -32,7 +32,7 @@ import {
 } from './helpers';
 
 const COUPLE_ID = `flow-pair-couple-${RUN_ID}`;
-// Invite codes must match the callable's /^[A-Z0-9]{6}$/ validation.
+// Invite codes must match the callable's /^[A-Z0-9]{6,8}$/ validation.
 const INVITE_CODE = `F${RUN_ID.replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase()}`.padEnd(6, '2');
 
 let inviter: FlowClient;

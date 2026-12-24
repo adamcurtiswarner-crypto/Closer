@@ -24,6 +24,8 @@ import { todayLocalISO, localDateWindow } from '@utils/localDate';
 import { useAuth } from './useAuth';
 import { logEvent } from '@/services/analytics';
 import { uploadResponsePhoto } from '@/services/imageUpload';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 import { DEFAULT_SCALE_CONFIG, isValidScore } from '@/utils/scale';
 import { DAILY_PROMPT_TIME } from '@/config/promptTime';
 import { containsCrisisLanguage } from '@/utils/safetyLexicon';
@@ -112,7 +114,7 @@ export function mapResponse(id: string, data: Record<string, any>): PromptRespon
   return {
     id,
     responseText: data.response_text,
-    imageUrl: data.image_url || null,
+    imageUrl: pickStoredMedia(data.image_path, data.image_url),
     submittedAt: data.submitted_at?.toDate() || null,
     status: data.status,
     responseScore: typeof data.response_score === 'number' ? data.response_score : null,
@@ -520,6 +522,7 @@ export function useTodayPrompt() {
         for (const responseDoc of responsesSnap.docs) {
           const data = responseDoc.data();
           const response = mapResponse(responseDoc.id, data);
+          response.imageUrl = await resolveStoredMedia(response.imageUrl);
 
           if (data.user_id === userId) {
             myResponse = response;
@@ -621,6 +624,7 @@ export function useAssignmentReveal(assignmentId: string | null) {
       for (const responseDoc of snap.docs) {
         const data = responseDoc.data();
         const mapped = mapResponse(responseDoc.id, data);
+        mapped.imageUrl = await resolveStoredMedia(mapped.imageUrl);
         if (data.user_id === user.id) {
           myResponse = mapped;
         } else {
@@ -686,6 +690,7 @@ export function useFollowUpSource(parentAssignmentId: string | null) {
         for (const responseDoc of responsesSnap.docs) {
           const data = responseDoc.data();
           const mapped = mapResponse(responseDoc.id, data);
+          mapped.imageUrl = await resolveStoredMedia(mapped.imageUrl);
           if (data.user_id === user.id) myResponse = mapped;
           else partnerResponse = mapped;
         }
@@ -805,9 +810,12 @@ async function performOfflineQueueFlush(userId: string, coupleId: string): Promi
 
       // Upload queued photo if present
       let imageUrl: string | null = null;
+      let imagePath: string | null = null;
       if (item.imageUri) {
         try {
-          imageUrl = await uploadResponsePhoto(coupleId, item.assignmentId, userId, item.imageUri);
+          const uploaded = await uploadResponsePhoto(coupleId, item.assignmentId, userId, item.imageUri);
+          imageUrl = uploaded.downloadUrl;
+          imagePath = uploaded.path;
         } catch (photoError) {
           logger.warn('Offline queue: photo upload failed, submitting response without it', photoError);
         }
@@ -825,6 +833,7 @@ async function performOfflineQueueFlush(userId: string, coupleId: string): Promi
         response_text: item.responseText,
         response_score: typeof item.responseScore === 'number' ? item.responseScore : null,
         image_url: imageUrl,
+        image_path: imagePath,
         status: 'submitted',
         submitted_at: serverTimestamp(),
         emotional_response: null,
@@ -950,8 +959,11 @@ export function useSubmitResponse() {
 
       // Upload photo if provided
       let imageUrl: string | null = null;
+      let imagePath: string | null = null;
       if (imageUri) {
-        imageUrl = await uploadResponsePhoto(user.coupleId, assignmentId, user.id, imageUri);
+        const uploaded = await uploadResponsePhoto(user.coupleId, assignmentId, user.id, imageUri);
+        imageUrl = uploaded.downloadUrl;
+        imagePath = uploaded.path;
       }
 
       // Get the assignment to get prompt_id
@@ -997,6 +1009,7 @@ export function useSubmitResponse() {
         response_text: responseText,
         response_score: responseScore ?? null,
         image_url: imageUrl,
+        image_path: imagePath,
         status: 'submitted',
         submitted_at: serverTimestamp(),
         emotional_response: null,

@@ -387,6 +387,75 @@ export async function enforceRateLimit(
   });
 }
 
+export interface WindowedRateLimit {
+  hourMax: number;
+  dayMax: number;
+}
+
+/**
+ * Windowed attempt limiter. Counts calls in the trailing hour and day and
+ * fails closed with resource-exhausted when either cap is hit. Used for
+ * invite accept/create so a 5-second cooldown cannot be walked around by
+ * waiting a few seconds between guesses.
+ *
+ * A missing or unreadable counter doc is treated as zero prior attempts.
+ * A write failure after the check still throws, so the caller cannot
+ * proceed without recording the attempt.
+ */
+export async function enforceWindowedRateLimit(
+  userId: string,
+  action: string,
+  limits: WindowedRateLimit
+): Promise<void> {
+  const ref = db.collection('rate_limits').doc(`${userId}_${action}`);
+  const now = Date.now();
+  const hourAgo = now - 60 * 60 * 1000;
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    const rawAttempts: unknown = snap.exists ? snap.data()?.attempts : [];
+    const attempts = Array.isArray(rawAttempts)
+      ? rawAttempts.filter((value): value is number => typeof value === 'number')
+      : [];
+
+    const recent = attempts.filter((ts) => ts >= dayAgo);
+    const hourCount = recent.filter((ts) => ts >= hourAgo).length;
+    const dayCount = recent.length;
+
+    if (hourCount >= limits.hourMax || dayCount >= limits.dayMax) {
+      throw new functions.https.HttpsError(
+        'resource-exhausted',
+        'Too many attempts. Please try again later.'
+      );
+    }
+
+    recent.push(now);
+    transaction.set(ref, {
+      user_id: userId,
+      action,
+      attempts: recent,
+      last_call: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  });
+}
+
+/**
+ * App Check enforcement is opt-in and OFF by default so TestFlight build 75
+ * keeps working until Console attestation and a client SDK are in place.
+ * Set ENFORCE_APP_CHECK=true only after the checklist in
+ * docs/app-check-checklist.md is complete.
+ */
+export function assertAppCheck(context: functions.https.CallableContext): void {
+  if (process.env.ENFORCE_APP_CHECK !== 'true') return;
+  if (!context.app) {
+    throw new functions.https.HttpsError(
+      'failed-precondition',
+      'App Check token missing'
+    );
+  }
+}
+
 // Expo Push Service transport (tokens minted by getExpoPushTokenAsync on the
 // client). Raw APNs/FCM device tokens still go through admin.messaging().
 const EXPO_PUSH_TOKEN_REGEX = /^ExponentPushToken\[.+\]$/;

@@ -1,10 +1,26 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-import { db, enforceRateLimit, getWeekId, logEvent, reportError } from './shared';
+import { randomInt } from 'crypto';
+import {
+  db,
+  enforceWindowedRateLimit,
+  getWeekId,
+  logEvent,
+  reportError,
+  assertAppCheck,
+} from './shared';
 
-// 6 chars from the client alphabet (no 0/O/1/I) — but accept the full
-// A-Z/2-9 range so validation never drifts from generation.
-const INVITE_CODE_REGEX = /^[A-Z0-9]{6}$/;
+// Accept legacy 6-character production codes and new 8-character codes.
+// Generation uses the unambiguous alphabet (no 0/O/1/I). Validation allows
+// A-Z/0-9 so a stored code never fails the regex if the alphabet changes.
+const INVITE_CODE_REGEX = /^[A-Z0-9]{6,8}$/;
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_CODE_LENGTH = 8;
+const INVITE_CODE_ATTEMPTS = 8;
+const GENERIC_INVITE_ERROR = 'Invalid invite code';
+
+const ACCEPT_INVITE_LIMITS = { hourMax: 10, dayMax: 30 };
+const CREATE_INVITE_LIMITS = { hourMax: 8, dayMax: 20 };
 
 // ============================================
 // CUSTOM CLAIM: coupleId
@@ -31,6 +47,141 @@ export async function setCoupleClaim(userId: string, coupleId: string | null): P
   await admin.auth().setCustomUserClaims(userId, claims);
 }
 
+function generateInviteCode(): string {
+  let code = '';
+  for (let i = 0; i < INVITE_CODE_LENGTH; i++) {
+    code += INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)];
+  }
+  return code;
+}
+
+function inviteExpiryDate(): Date {
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+  return expiresAt;
+}
+
+// ============================================
+// CALLABLE: Create Invite
+// ============================================
+
+/**
+ * Server-side invite creation. Generates an 8-character code with
+ * crypto.randomInt, collision-checks the invite doc, and writes the
+ * pending couple, invite, and users.couple_id in one Admin SDK
+ * transaction.
+ *
+ * Build 75 still creates 6-character invites from the client. Those
+ * documents remain valid: acceptInvite accepts 6-8 character codes, and
+ * Firestore rules still allow the live client create path until a later
+ * rollout removes it.
+ */
+export const createInvite = functions.https.onCall(async (_data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
+  }
+  assertAppCheck(context);
+
+  const userId = context.auth.uid;
+  await enforceWindowedRateLimit(userId, 'create_invite', CREATE_INVITE_LIMITS);
+
+  const userRef = db.collection('users').doc(userId);
+  const userDoc = await userRef.get();
+  if (!userDoc.exists) {
+    throw new functions.https.HttpsError('not-found', 'User not found');
+  }
+  const userData = userDoc.data()!;
+
+  if (userData.couple_id) {
+    const existingCouple = await db.collection('couples').doc(userData.couple_id).get();
+    if (existingCouple.exists && existingCouple.data()!.status === 'active') {
+      throw new functions.https.HttpsError('failed-precondition', 'Already in a couple');
+    }
+  }
+
+  const expiresAt = inviteExpiryDate();
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < INVITE_CODE_ATTEMPTS; attempt++) {
+    const code = generateInviteCode();
+    const coupleRef = db.collection('couples').doc();
+    const inviteRef = db.collection('couple_invites').doc(code);
+
+    try {
+      await db.runTransaction(async (transaction) => {
+        const inviteSnap = await transaction.get(inviteRef);
+        if (inviteSnap.exists) {
+          throw new functions.https.HttpsError('already-exists', 'Invite code collision');
+        }
+
+        const freshUser = await transaction.get(userRef);
+        if (!freshUser.exists) {
+          throw new functions.https.HttpsError('not-found', 'User not found');
+        }
+        const freshData = freshUser.data()!;
+        if (freshData.couple_id) {
+          const coupleSnap = await transaction.get(
+            db.collection('couples').doc(freshData.couple_id)
+          );
+          if (coupleSnap.exists && coupleSnap.data()!.status === 'active') {
+            throw new functions.https.HttpsError('failed-precondition', 'Already in a couple');
+          }
+        }
+
+        transaction.set(coupleRef, {
+          member_ids: [userId],
+          member_emails: [freshData.email || null],
+          status: 'pending',
+          linked_at: null,
+          prompt_frequency: 'daily',
+          total_completions: 0,
+          current_week_completions: 0,
+          last_completion_at: null,
+          created_at: admin.firestore.FieldValue.serverTimestamp(),
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          cohort_week: null,
+          relationship_length: null,
+        });
+
+        transaction.set(inviteRef, {
+          invite_code: code,
+          inviter_id: userId,
+          inviter_email: freshData.email || null,
+          couple_id: coupleRef.id,
+          status: 'pending',
+          created_at: admin.firestore.FieldValue.serverTimestamp(),
+          expires_at: admin.firestore.Timestamp.fromDate(expiresAt),
+          accepted_at: null,
+          accepted_by: null,
+        });
+
+        transaction.update(userRef, {
+          couple_id: coupleRef.id,
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      });
+
+      await logEvent('invite_created', userId, coupleRef.id, { invite_code: code });
+      return { code, coupleId: coupleRef.id };
+    } catch (error) {
+      lastError = error;
+      if (
+        error instanceof functions.https.HttpsError &&
+        error.code === 'already-exists'
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  await reportError('createInvite:collision', lastError, { userId });
+  throw new functions.https.HttpsError(
+    'internal',
+    'Could not create an invite. Please try again.'
+  );
+});
+
 // ============================================
 // CALLABLE: Accept Invite
 // ============================================
@@ -40,27 +191,26 @@ export async function setCoupleClaim(userId: string, coupleId: string | null): P
  * couple_invites for codes they didn't create (enumeration fix), so the
  * whole join happens here with the Admin SDK inside a transaction.
  *
- * Error messages are load-bearing: the accept-invite screen maps them via
- * substring match to its five error copies. Keep the exact strings:
- *   'Already in a couple' / 'This invite has expired' /
- *   'This invite has already been used' / "You can't accept your own invite" /
- *   'Invalid invite code'
+ * Distinguishing invite-state errors (expired / already used / not found)
+ * are collapsed to one generic message. The specific reason is logged
+ * server-side only. Caller-state errors stay distinct:
+ *   'Already in a couple' / "You can't accept your own invite"
  */
 export const acceptInvite = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
   }
+  assertAppCheck(context);
 
   const userId = context.auth.uid;
 
   const rawCode = typeof data?.code === 'string' ? data.code.trim().toUpperCase() : '';
   if (!INVITE_CODE_REGEX.test(rawCode)) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid invite code');
+    throw new functions.https.HttpsError('invalid-argument', GENERIC_INVITE_ERROR);
   }
   const code = rawCode;
 
-  // Light brute-force guard against code enumeration.
-  await enforceRateLimit(userId, 'accept_invite', 5);
+  await enforceWindowedRateLimit(userId, 'accept_invite', ACCEPT_INVITE_LIMITS);
 
   const userRef = db.collection('users').doc(userId);
   const userDoc = await userRef.get();
@@ -83,19 +233,21 @@ export const acceptInvite = functions.https.onCall(async (data, context) => {
   const result = await db.runTransaction(async (transaction) => {
     const inviteSnap = await transaction.get(inviteRef);
     if (!inviteSnap.exists) {
-      throw new functions.https.HttpsError('not-found', 'Invalid invite code');
+      console.warn(`acceptInvite: invite not found for caller ${userId}`);
+      throw new functions.https.HttpsError('not-found', GENERIC_INVITE_ERROR);
     }
     const inviteData = inviteSnap.data()!;
 
     if (inviteData.status !== 'pending') {
-      throw new functions.https.HttpsError(
-        'failed-precondition',
-        'This invite has already been used'
+      console.warn(
+        `acceptInvite: invite ${code} status=${String(inviteData.status)} for caller ${userId}`
       );
+      throw new functions.https.HttpsError('failed-precondition', GENERIC_INVITE_ERROR);
     }
 
     if (inviteData.expires_at && inviteData.expires_at.toDate() < new Date()) {
-      throw new functions.https.HttpsError('failed-precondition', 'This invite has expired');
+      console.warn(`acceptInvite: invite ${code} expired for caller ${userId}`);
+      throw new functions.https.HttpsError('failed-precondition', GENERIC_INVITE_ERROR);
     }
 
     if (inviteData.inviter_id === userId) {
@@ -117,7 +269,8 @@ export const acceptInvite = functions.https.onCall(async (data, context) => {
       coupleData.member_ids.length !== 1 ||
       coupleData.member_ids[0] !== inviteData.inviter_id
     ) {
-      throw new functions.https.HttpsError('failed-precondition', 'Invalid invite code');
+      console.warn(`acceptInvite: invite ${code} couple state invalid for caller ${userId}`);
+      throw new functions.https.HttpsError('failed-precondition', GENERIC_INVITE_ERROR);
     }
 
     const memberIds: string[] = [...coupleData.member_ids, userId];

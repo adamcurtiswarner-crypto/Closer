@@ -4,8 +4,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  addDoc,
-  setDoc,
   updateDoc,
   query,
   where,
@@ -44,16 +42,6 @@ interface Invite {
   status: 'pending' | 'accepted' | 'expired' | 'cancelled';
   expiresAt: Date;
   createdAt: Date;
-}
-
-// Generate a random 6-character invite code
-function generateInviteCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Exclude confusing characters
-  let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return code;
 }
 
 // Storage security rules verify couple membership via the `coupleId` custom
@@ -181,60 +169,16 @@ export function useCreateInvite() {
     mutationFn: async (): Promise<{ code: string; shareMessage: string }> => {
       if (!user?.id) throw new Error('Not authenticated');
 
-      // Check if existing coupleId points to an active couple
-      if (user.coupleId) {
-        const existingCouple = await getDoc(doc(db, 'couples', user.coupleId));
-        if (existingCouple.exists() && existingCouple.data().status === 'active') {
-          throw new Error('Already in a couple');
-        }
-        // Stale couple — clear it before creating a new one
-        await updateDoc(doc(db, 'users', user.id), {
-          couple_id: null,
-          updated_at: serverTimestamp(),
-        });
-      }
-
-      const code = generateInviteCode();
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 7); // 7 days expiry
-
-      // Create pending couple
-      const couplesRef = collection(db, 'couples');
-      const coupleDoc = await addDoc(couplesRef, {
-        member_ids: [user.id],
-        member_emails: [user.email],
-        status: 'pending',
-        linked_at: null,
-        prompt_frequency: 'daily',
-        total_completions: 0,
-        current_week_completions: 0,
-        last_completion_at: null,
-        created_at: serverTimestamp(),
-        updated_at: serverTimestamp(),
-        cohort_week: null,
-        relationship_length: null,
-      });
-
-      // Create invite using code as the document ID
-      const inviteRef = doc(db, 'couple_invites', code);
-      await setDoc(inviteRef, {
-        invite_code: code,
-        inviter_id: user.id,
-        inviter_email: user.email,
-        couple_id: coupleDoc.id,
-        status: 'pending',
-        created_at: serverTimestamp(),
-        expires_at: expiresAt,
-        accepted_at: null,
-        accepted_by: null,
-      });
-
-      // Update user's couple_id
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, {
-        couple_id: coupleDoc.id,
-        updated_at: serverTimestamp(),
-      });
+      // Invite creation is server-side so codes come from crypto.randomInt
+      // and the pending couple + invite + users.couple_id write is atomic.
+      // Build 75 still uses the old client writes; Firestore rules keep
+      // that path open until that binary is retired.
+      const create = httpsCallable<void, { code: string; coupleId: string }>(
+        functions,
+        'createInvite'
+      );
+      const result = await create();
+      const code = result.data.code;
 
       await refreshUser();
 
@@ -260,10 +204,9 @@ export function useAcceptInvite() {
 
       // Invite acceptance is server-side: security rules deny clients any
       // read/update of invites they didn't create (enumeration fix), and the
-      // callable performs the whole join atomically with the Admin SDK. Its
-      // error messages intentionally match the strings the accept-invite
-      // screen maps to its error copies ('Already in a couple', 'expired',
-      // 'already been used', 'your own invite', 'Invalid invite code').
+      // callable performs the whole join atomically with the Admin SDK.
+      // Invite-state failures share one generic message. Caller-state
+      // errors stay distinct: 'Already in a couple' and 'your own invite'.
       const accept = httpsCallable<{ code: string }, { coupleId: string }>(
         functions,
         'acceptInvite'
