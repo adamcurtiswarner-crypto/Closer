@@ -12,6 +12,7 @@ import {
   getEffectiveTone,
   initializeDepthProgress,
   isActiveCouple,
+  isLiveCoupleMember,
   notifyCoupleMembers,
   reportError,
   runScheduled,
@@ -554,6 +555,8 @@ export const deliverDailyPrompts = functions.runWith({ timeoutSeconds: 540, memo
           const coupleDoc = await db.collection('couples').doc(userData.couple_id).get();
           if (!coupleDoc.exists) continue;
           const coupleData = coupleDoc.data()!;
+          // Trust the live roster, not a client-writable couple_id alone.
+          if (!isLiveCoupleMember(coupleData, userDoc.id)) continue;
           const frequency = coupleData.prompt_frequency || 'daily';
 
           const zonedNow = toZonedTime(now, userTimezone);
@@ -602,6 +605,11 @@ export const triggerPromptDelivery = functions.https.onCall(async (data, context
   const userData = userDoc.data()!;
   if (!userData.couple_id) {
     throw new functions.https.HttpsError('failed-precondition', 'Not linked to a partner');
+  }
+
+  const coupleDoc = await db.collection('couples').doc(userData.couple_id).get();
+  if (!coupleDoc.exists || !isLiveCoupleMember(coupleDoc.data(), userId)) {
+    throw new functions.https.HttpsError('permission-denied', 'Not a member of this couple');
   }
 
   // "Today" is the CALLER's local calendar day. Fall back to UTC when the

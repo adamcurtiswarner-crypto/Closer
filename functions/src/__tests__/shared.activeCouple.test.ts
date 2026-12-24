@@ -11,7 +11,7 @@
  * ended. The founders were getting three identical "Today's prompt is
  * ready." pushes back to back at 08:14 local.
  */
-import { isActiveCouple } from '../shared';
+import { isActiveCouple, isLiveCoupleMember } from '../shared';
 
 describe('isActiveCouple', () => {
   it('accepts an active couple', () => {
@@ -41,5 +41,19 @@ describe('isActiveCouple', () => {
     // probe; it must never enter a user-facing send path.
     expect(isActiveCouple({ status: 'canary', member_ids: ['canary-u', 'canary-u'] }))
       .toBe(false);
+  });
+});
+
+describe('isLiveCoupleMember', () => {
+  it('accepts a uid on the live roster', () => {
+    expect(isLiveCoupleMember({ member_ids: ['a', 'b'] }, 'a')).toBe(true);
+  });
+
+  it('rejects former members and missing rosters', () => {
+    expect(
+      isLiveCoupleMember({ member_ids: [], former_member_ids: ['a', 'b'] }, 'a')
+    ).toBe(false);
+    expect(isLiveCoupleMember({ member_ids: ['b'] }, 'a')).toBe(false);
+    expect(isLiveCoupleMember(null, 'a')).toBe(false);
   });
 });

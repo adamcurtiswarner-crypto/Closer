@@ -307,6 +307,18 @@ export function isActiveCouple(
   return !!couple && couple.status === 'active';
 }
 
+/**
+ * Live roster membership. `former_member_ids` is history only and never
+ * grants send, export, or delivery rights.
+ */
+export function isLiveCoupleMember(
+  couple: Record<string, unknown> | null | undefined,
+  userId: string
+): boolean {
+  const memberIds = couple?.member_ids;
+  return Array.isArray(memberIds) && memberIds.includes(userId);
+}
+
 export function getEffectiveTone(tones: string[]): string {
   if (tones.includes('struggling')) return 'struggling';
   if (tones.includes('distant')) return 'distant';

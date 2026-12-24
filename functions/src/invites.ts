@@ -114,7 +114,8 @@ export const acceptInvite = functions.https.onCall(async (data, context) => {
       !coupleData ||
       coupleData.status !== 'pending' ||
       !Array.isArray(coupleData.member_ids) ||
-      coupleData.member_ids.length !== 1
+      coupleData.member_ids.length !== 1 ||
+      coupleData.member_ids[0] !== inviteData.inviter_id
     ) {
       throw new functions.https.HttpsError('failed-precondition', 'Invalid invite code');
     }
