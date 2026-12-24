@@ -54,7 +54,7 @@ export function PartnershipSection({
         message: result.shareMessage,
       });
     } catch (error: any) {
-      Alert.alert(t('common.error'), error.message || t('partnership.createInviteFailed'));
+      Alert.alert(t('partnership.createInviteFailedTitle'), t('partnership.actionFailedBody'));
     }
   };
 
@@ -83,7 +83,7 @@ export function PartnershipSection({
             try {
               await cancelInvite.mutateAsync();
             } catch (error: any) {
-              Alert.alert(t('common.error'), error.message || t('partnership.cancelInviteFailed'));
+              Alert.alert(t('partnership.cancelInviteFailedTitle'), t('partnership.actionFailedBody'));
             }
           },
         },
@@ -104,7 +104,7 @@ export function PartnershipSection({
             try {
               await disconnectPartner.mutateAsync();
             } catch (error: any) {
-              Alert.alert(t('common.error'), error.message || t('partnership.disconnectFailed'));
+              Alert.alert(t('partnership.disconnectFailedTitle'), t('partnership.actionFailedBody'));
             }
           },
         },

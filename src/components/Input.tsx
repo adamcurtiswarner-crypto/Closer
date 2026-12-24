@@ -48,7 +48,11 @@ export const Input = forwardRef<TextInput, InputProps>(
           {...props}
         />
         {hint && !error && <Text style={styles.hint}>{hint}</Text>}
-        {error && <Text style={styles.error}>{error}</Text>}
+        {error && (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        )}
       </View>
     );
   }
@@ -71,10 +75,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderRadius: radius.input,
-    backgroundColor: colors.surface.background,
+    backgroundColor: colors.surface.card,
     color: colors.text.primary,
     borderWidth: 1,
-    borderColor: colors.border.default,
+    borderColor: colors.text.muted,
   },
   inputFocused: {
     borderColor: colors.accent.primary,

@@ -44,6 +44,21 @@ export function isReminderEligibleAssignment(assignment: {
 }
 
 /**
+ * Floor date for the reminder assignment query.
+ *
+ * `assigned_date` is the USER-LOCAL calendar day. Cloud Functions run in UTC,
+ * so querying only UTC "today" and "yesterday" misses assignments whose local
+ * date is already tomorrow (UTC+10..+14) or still two days behind around the
+ * UTC date line. A two-day lookback covers every inhabited offset; downstream
+ * quiet-hours and max-2 checks keep the wider window from nagging.
+ *
+ * Uses the existing (status, assigned_date) composite index.
+ */
+export function reminderAssignedDateFloor(now: Date = new Date()): string {
+  return format(subDays(now, 2), 'yyyy-MM-dd');
+}
+
+/**
  * True when this user set the assignment aside for today (follow-up skip,
  * written to skipped_by by the client). Set-aside users are never reminded.
  */
@@ -230,35 +245,24 @@ export const sendResponseReminders = functions
   .onRun(async () => {
     try {
       const now = new Date();
-      const today = format(now, 'yyyy-MM-dd');
-      const yesterday = format(subDays(now, 1), 'yyyy-MM-dd');
+      const assignedDateFloor = reminderAssignedDateFloor(now);
 
-      // Query pending assignments from today AND yesterday (for morning reminders)
-      const [todayDelivered, todayPartial, yesterdayDelivered, yesterdayPartial] =
-        await Promise.all([
-          db.collection('prompt_assignments')
-            .where('status', '==', 'delivered')
-            .where('assigned_date', '==', today)
-            .get(),
-          db.collection('prompt_assignments')
-            .where('status', '==', 'partial')
-            .where('assigned_date', '==', today)
-            .get(),
-          db.collection('prompt_assignments')
-            .where('status', '==', 'delivered')
-            .where('assigned_date', '==', yesterday)
-            .get(),
-          db.collection('prompt_assignments')
-            .where('status', '==', 'partial')
-            .where('assigned_date', '==', yesterday)
-            .get(),
-        ]);
+      // Widen past UTC today/yesterday so user-local assigned_date values
+      // ahead of or behind UTC still match. Range uses (status, assigned_date).
+      const [deliveredSnap, partialSnap] = await Promise.all([
+        db.collection('prompt_assignments')
+          .where('status', '==', 'delivered')
+          .where('assigned_date', '>=', assignedDateFloor)
+          .get(),
+        db.collection('prompt_assignments')
+          .where('status', '==', 'partial')
+          .where('assigned_date', '>=', assignedDateFloor)
+          .get(),
+      ]);
 
       const pendingAssignments = [
-        ...todayDelivered.docs,
-        ...todayPartial.docs,
-        ...yesterdayDelivered.docs,
-        ...yesterdayPartial.docs,
+        ...deliveredSnap.docs,
+        ...partialSnap.docs,
       ];
 
       let remindersSent = 0;

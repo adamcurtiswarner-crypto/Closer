@@ -55,10 +55,11 @@ jest.mock('firebase/firestore', () => ({
 }));
 
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Purchases from 'react-native-purchases';
 import {
+  COUPLE_SUBSCRIPTION_STALE_MS,
   computeIsPremium,
   isSubscriptionDocActive,
   resetOfferingsWarnForTests,
@@ -125,6 +126,63 @@ describe('useSubscription', () => {
     const result = await Purchases.restorePurchases();
     expect(Purchases.restorePurchases).toHaveBeenCalled();
     expect(result.entitlements.active['premium']).toBeUndefined();
+  });
+
+  it('purchase resolves true when the premium entitlement is active', async () => {
+    (Purchases.purchasePackage as jest.Mock).mockResolvedValueOnce({
+      customerInfo: {
+        entitlements: { active: { premium: { identifier: 'premium' } } },
+      },
+    });
+
+    const { result } = renderHook(() => useSubscription(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let succeeded = false;
+    await act(async () => {
+      succeeded = await result.current.purchase({} as any);
+    });
+    expect(succeeded).toBe(true);
+  });
+
+  it('purchase resolves false when the user cancels', async () => {
+    (Purchases.purchasePackage as jest.Mock).mockRejectedValueOnce({
+      userCancelled: true,
+    });
+
+    const { result } = renderHook(() => useSubscription(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let succeeded = true;
+    await act(async () => {
+      succeeded = await result.current.purchase({} as any);
+    });
+    expect(succeeded).toBe(false);
+  });
+
+  it('restore resolves true only when a premium entitlement comes back', async () => {
+    (Purchases.restorePurchases as jest.Mock).mockResolvedValueOnce({
+      entitlements: { active: { premium: { identifier: 'premium' } } },
+    });
+
+    const { result } = renderHook(() => useSubscription(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let restored = false;
+    await act(async () => {
+      restored = await result.current.restore();
+    });
+    expect(restored).toBe(true);
+  });
+
+  it('caches the couple subscription for 30 seconds, not five minutes', () => {
+    expect(COUPLE_SUBSCRIPTION_STALE_MS).toBe(30 * 1000);
   });
 });
 

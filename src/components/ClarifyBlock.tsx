@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
   },
   composerSend: {
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.accent.primary,
     paddingHorizontal: spacing.md,

@@ -48,7 +48,8 @@ function ScaleDot({ selected, tone }: { selected: boolean; tone: ScaleSliderTone
 
 /**
  * 1–10 tappable dots with anchored end labels only (no mid-scale numeric
- * labels). Each step is a full-height touch target (>= 44px).
+ * labels). Ten steps wrap into two rows of five so each target is >= 44pt
+ * wide and >= 48pt tall.
  */
 export function ScaleSlider({
   value,
@@ -62,6 +63,10 @@ export function ScaleSlider({
 }: ScaleSliderProps) {
   const steps: number[] = [];
   for (let n = min; n <= max; n++) steps.push(n);
+  const rows =
+    steps.length > 5
+      ? [steps.slice(0, 5), steps.slice(5)]
+      : [steps];
 
   return (
     <View testID="scale-slider">
@@ -79,24 +84,28 @@ export function ScaleSlider({
         )}
       </View>
 
-      <View style={styles.track}>
-        {steps.map((n) => (
-          <TouchableOpacity
-            key={n}
-            testID={`scale-dot-${n}`}
-            style={styles.step}
-            onPress={() => {
-              if (n !== value) hapticImpact(); // Light — quiet tick per new value
-              onChange(n);
-            }}
-            disabled={disabled}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`${n} of ${max}`}
-            accessibilityState={{ selected: value === n, disabled }}
-          >
-            <ScaleDot selected={value === n} tone={tone} />
-          </TouchableOpacity>
+      <View style={styles.tracks}>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.track} testID={`scale-row-${rowIndex}`}>
+            {row.map((n) => (
+              <TouchableOpacity
+                key={n}
+                testID={`scale-dot-${n}`}
+                style={styles.step}
+                onPress={() => {
+                  if (n !== value) hapticImpact(); // Light — quiet tick per new value
+                  onChange(n);
+                }}
+                disabled={disabled}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`${n} of ${max}`}
+                accessibilityState={{ selected: value === n, disabled }}
+              >
+                <ScaleDot selected={value === n} tone={tone} />
+              </TouchableOpacity>
+            ))}
+          </View>
         ))}
       </View>
 
@@ -122,12 +131,16 @@ const styles = StyleSheet.create({
     ...typography.display,
     color: colors.accent.primary,
   },
+  tracks: {
+    gap: spacing.xs,
+  },
   track: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   step: {
     flex: 1,
+    minWidth: 44,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
@@ -140,11 +153,11 @@ const styles = StyleSheet.create({
   },
   dotLight: {
     backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
+    borderColor: colors.text.muted,
   },
   dotDark: {
     backgroundColor: 'transparent',
-    borderColor: colors.onDark.outline,
+    borderColor: colors.onDark.muted,
   },
   dotSelected: {
     backgroundColor: colors.accent.primary,

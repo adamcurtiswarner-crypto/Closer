@@ -26,7 +26,13 @@ export default function TermsOfServiceScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Icon name="arrow-left" size="md" color={colors.accent.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Terms of Service</Text>
@@ -47,7 +53,7 @@ export default function TermsOfServiceScreen() {
         </Section>
 
         <Section title="3. How Stoke Works">
-          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from 12 categories, react to answers with emoji, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Hearth and shows alignment trends in the Us view. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
+          <P>Stoke delivers a daily question that both partners rate on a 1-10 scale and add a written note. Both answers are sealed until both respond, then revealed. Based on your ratings, the app may trigger follow-up conversations. You can also send your partner questions from six collections, react to answers, and ask a clarify question about your partner's answer. Stoke tracks your shared history in the Us view and shows alignment trends there. All scores, notes, reactions, clarify exchanges, and alignment data are visible to your linked partner.</P>
         </Section>
 
         <Section title="4. Partner Connections">

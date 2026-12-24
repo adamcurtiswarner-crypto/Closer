@@ -5,7 +5,7 @@ import Purchases, {
   PurchasesPackage,
   CustomerInfo,
 } from 'react-native-purchases';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { logger } from '@/utils/logger';
@@ -14,8 +14,13 @@ import { useCouple } from './useCouple';
 import { configurePurchases, isPurchasesConfigured } from '@/config/purchases';
 
 const PREMIUM_ENTITLEMENT = 'premium';
-/** Couple-scoped subscription docs change rarely — cache for five minutes. */
-const COUPLE_SUBSCRIPTION_STALE_MS = 5 * 60 * 1000;
+/**
+ * Couple-scoped subscription docs used to cache for five minutes, which left
+ * ready.tsx and the partner device on a stale free entitlement after a
+ * purchase. Thirty seconds is short enough that pairing/paywall remounts
+ * see the webhook write, without polling RevenueCat.
+ */
+export const COUPLE_SUBSCRIPTION_STALE_MS = 30 * 1000;
 
 // Offerings being unavailable is an EXPECTED state on fresh free accounts
 // (RC unconfigured, products not yet approved, sandbox hiccups). It must
@@ -43,8 +48,8 @@ interface SubscriptionState {
   offering: PurchasesOffering | null;
   offeringError: boolean;
   refreshOffering: () => Promise<void>;
-  purchase: (pkg: PurchasesPackage) => Promise<void>;
-  restore: () => Promise<void>;
+  purchase: (pkg: PurchasesPackage) => Promise<boolean>;
+  restore: () => Promise<boolean>;
 }
 
 /** Minimal shape of a /subscriptions doc for the active check. */
@@ -107,6 +112,7 @@ const FORCE_PREMIUM =
 export function useSubscription(): SubscriptionState {
   const { user } = useAuth();
   const { data: couple, isLoading: coupleLoading } = useCouple();
+  const queryClient = useQueryClient();
   const [revenueCatPremium, setRevenueCatPremium] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
@@ -141,6 +147,7 @@ export function useSubscription(): SubscriptionState {
     },
     enabled: !!user?.coupleId,
     staleTime: COUPLE_SUBSCRIPTION_STALE_MS,
+    refetchOnMount: 'always',
   });
 
   const isPremium = computeIsPremium({
@@ -242,20 +249,28 @@ export function useSubscription(): SubscriptionState {
     }
   }, []);
 
-  const purchase = useCallback(async (pkg: PurchasesPackage) => {
+  const refreshCoupleEntitlement = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['coupleSubscription'] });
+    void queryClient.invalidateQueries({ queryKey: ['couple'] });
+  }, [queryClient]);
+
+  const purchase = useCallback(async (pkg: PurchasesPackage): Promise<boolean> => {
     try {
       const { customerInfo } = await Purchases.purchasePackage(pkg);
-      setRevenueCatPremium(
-        customerInfo.entitlements.active[PREMIUM_ENTITLEMENT] !== undefined
-      );
+      const premium =
+        customerInfo.entitlements.active[PREMIUM_ENTITLEMENT] !== undefined;
+      setRevenueCatPremium(premium);
+      if (premium) refreshCoupleEntitlement();
+      return premium;
     } catch (error: any) {
       if (!error.userCancelled) {
         Alert.alert('Purchase Failed', 'Something went wrong. Please try again.');
       }
+      return false;
     }
-  }, []);
+  }, [refreshCoupleEntitlement]);
 
-  const restore = useCallback(async () => {
+  const restore = useCallback(async (): Promise<boolean> => {
     try {
       const customerInfo = await Purchases.restorePurchases();
       const restored =
@@ -263,11 +278,15 @@ export function useSubscription(): SubscriptionState {
       setRevenueCatPremium(restored);
       if (!restored) {
         Alert.alert('No Purchases Found', 'No previous purchases were found to restore.');
+        return false;
       }
+      refreshCoupleEntitlement();
+      return true;
     } catch (error) {
       Alert.alert('Restore Failed', 'Something went wrong. Please try again.');
+      return false;
     }
-  }, []);
+  }, [refreshCoupleEntitlement]);
 
   return {
     isPremium,

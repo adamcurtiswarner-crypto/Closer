@@ -88,7 +88,7 @@ export function ScalePromptCard({
         <TextInput
           style={styles.noteInput}
           placeholder={notePlaceholder}
-          placeholderTextColor={colors.onDark.faint}
+          placeholderTextColor={colors.onDark.muted}
           multiline
           textAlignVertical="top"
           value={note}

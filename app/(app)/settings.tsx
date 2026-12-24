@@ -163,6 +163,7 @@ export default function SettingsScreen() {
     } catch (error) {
       logger.error('Error updating partner notify setting:', error);
       setPartnerNotify(!value); // Revert on error
+      Alert.alert(t('common.error'), t('settings.errorUpdatePartnerNotify'));
     }
   };
 
@@ -182,7 +183,12 @@ export default function SettingsScreen() {
         <Animated.View entering={FadeInUp.duration(400).delay(150)}>
           <Text style={styles.sectionTitle}>{t('settings.notifications')}</Text>
           <View style={styles.section}>
-            <TouchableOpacity style={styles.row} onPress={() => setShowFrequencyPicker(true)}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => setShowFrequencyPicker(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.promptFrequency')}
+            >
               <Text style={styles.rowLabel}>{t('settings.promptFrequency')}</Text>
               <View style={styles.rowRight}>
                 <Text style={styles.rowValue}>{getFrequencyDisplay(currentFrequency)}</Text>
@@ -222,6 +228,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 style={[styles.row, styles.lastRow]}
                 onPress={() => router.push('/(app)/resources')}
+                accessibilityRole="button"
               >
                 <Text style={styles.rowLabel}>{t('settings.findSupport')}</Text>
                 <Icon name="caret-right" size="sm" color={colors.text.muted} />
@@ -238,6 +245,8 @@ export default function SettingsScreen() {
               style={styles.row}
               onPress={handleExportData}
               disabled={exportData.isPending}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.exportData')}
             >
               <View style={styles.rowTextGroup}>
                 <Text style={styles.rowLabel}>{t('settings.exportData')}</Text>
@@ -252,6 +261,8 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={styles.row}
               onPress={() => setShowAnonymizeModal(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.anonymize')}
             >
               <View style={styles.rowTextGroup}>
                 <Text style={styles.dangerText}>{t('settings.anonymize')}</Text>
@@ -262,6 +273,8 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={styles.row}
               onPress={() => router.push('/(app)/privacy-policy')}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.privacyPolicy')}
             >
               <Text style={styles.rowLabel}>{t('settings.privacyPolicy')}</Text>
               <Icon name="caret-right" size="sm" color={colors.text.muted} />
@@ -269,12 +282,16 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={styles.row}
               onPress={() => router.push('/(app)/terms-of-service' as any)}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.termsOfService')}
             >
               <Text style={styles.rowLabel}>{t('settings.termsOfService')}</Text>
               <Icon name="caret-right" size="sm" color={colors.text.muted} />
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.row, styles.lastRow]}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.deleteAccount')}
               onPress={() => {
                 if (isPremium) {
                   Alert.alert(
@@ -311,6 +328,8 @@ export default function SettingsScreen() {
               style={styles.row}
               onPress={() => !isPremium && setShowPaywall(true)}
               disabled={isPremium}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.subscription')}
             >
               <Text style={styles.rowLabel}>{t('settings.subscription')}</Text>
               <View style={styles.rowRight}>
@@ -343,11 +362,21 @@ export default function SettingsScreen() {
               <Text style={styles.rowLabel}>{t('settings.version')}</Text>
               <Text style={styles.rowValue}>{Constants.expoConfig?.version || '1.0.0'}</Text>
             </View>
-            <TouchableOpacity style={styles.row} onPress={handleContactUs}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={handleContactUs}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.contactUs')}
+            >
               <Text style={styles.rowLabel}>{t('settings.contactUs')}</Text>
               <Icon name="caret-right" size="sm" color={colors.text.muted} />
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.row, styles.lastRow]} onPress={handleSignOut}>
+            <TouchableOpacity
+              style={[styles.row, styles.lastRow]}
+              onPress={handleSignOut}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.signOut')}
+            >
               <Text style={styles.rowLabel}>{t('settings.signOut')}</Text>
               <Icon name="caret-right" size="sm" color={colors.text.muted} />
             </TouchableOpacity>
@@ -360,7 +389,12 @@ export default function SettingsScreen() {
             <Text style={styles.safetyText}>
               {t('settings.safetyText')}
             </Text>
-            <TouchableOpacity onPress={() => Linking.openURL('tel:1-800-799-7233')}>
+            <TouchableOpacity
+              onPress={() => Linking.openURL('tel:1-800-799-7233')}
+              style={styles.safetyLinkButton}
+              accessibilityRole="link"
+              accessibilityLabel={t('settings.safetyLink')}
+            >
               <Text style={styles.safetyLink}>{t('settings.safetyLink')}</Text>
             </TouchableOpacity>
           </View>
@@ -386,6 +420,9 @@ export default function SettingsScreen() {
             {FREQUENCY_OPTIONS.map((option) => (
               <TouchableOpacity
                 key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: currentFrequency === option.value }}
+                accessibilityLabel={option.label}
                 style={[
                   styles.timeOption,
                   currentFrequency === option.value && styles.timeOptionActive,
@@ -422,6 +459,8 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={styles.modalClose}
               onPress={() => setShowFrequencyPicker(false)}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
             >
               <Text style={styles.modalCloseText}>{t('common.cancel')}</Text>
             </TouchableOpacity>
@@ -461,6 +500,11 @@ export default function SettingsScreen() {
               ]}
               onPress={handleDeleteAccount}
               disabled={deleteConfirmText !== 'DELETE' || deleteAccount.isPending}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.deleteButton')}
+              accessibilityState={{
+                disabled: deleteConfirmText !== 'DELETE' || deleteAccount.isPending,
+              }}
             >
               {deleteAccount.isPending ? (
                 <ActivityIndicator size="small" color={colors.text.inverse} />
@@ -475,6 +519,8 @@ export default function SettingsScreen() {
                 setShowDeleteModal(false);
                 setDeleteConfirmText('');
               }}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
             >
               <Text style={styles.modalCloseText}>{t('common.cancel')}</Text>
             </TouchableOpacity>
@@ -608,7 +654,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   premiumText: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   dangerText: {
     ...typography.body,
@@ -627,10 +673,14 @@ const styles = StyleSheet.create({
     ...typography.bodySm,
     color: colors.text.secondary,
   },
+  safetyLinkButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    marginTop: spacing.sm,
+  },
   safetyLink: {
     ...typography.bodySm,
-    color: colors.accent.primary,
-    marginTop: spacing.sm,
+    color: colors.accent.primaryText,
   },
   // Modal styles
   modalOverlay: {
@@ -693,7 +743,7 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
   },
   timeOptionTextActive: {
-    color: colors.accent.primary,
+    color: colors.accent.primaryText,
   },
   frequencyDescription: {
     ...typography.caption,

@@ -9,7 +9,13 @@ export default function PrivacyPolicyScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Icon name="arrow-left" size="md" color={colors.accent.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Privacy Policy</Text>

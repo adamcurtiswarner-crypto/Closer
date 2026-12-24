@@ -47,7 +47,8 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const isFocused = activeVisibleIndex === index;
 
           const label = options.title ?? route.name;
-          const color = isFocused ? colors.accent.primary : colors.text.muted;
+          const color = isFocused ? colors.accent.primary : colors.text.secondary;
+          const labelColor = isFocused ? colors.accent.primaryText : colors.text.secondary;
 
           const onPress = () => {
             const event = navigation.emit({
@@ -90,7 +91,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
               <Text
                 style={[
                   customTabBarStyles.label,
-                  { color },
+                  { color: labelColor },
                 ]}
               >
                 {label}
@@ -134,8 +135,8 @@ export default function AppLayout() {
       tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent.primary,
-        tabBarInactiveTintColor: colors.text.muted,
+        tabBarActiveTintColor: colors.accent.primaryText,
+        tabBarInactiveTintColor: colors.text.secondary,
       }}
     >
       <Tabs.Screen

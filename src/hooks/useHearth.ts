@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -386,10 +386,13 @@ export function useHearth() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const coupleId = user?.coupleId;
+  const [listenerError, setListenerError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     if (!coupleId) {
       queryClient.setQueryData(['hearth', coupleId], []);
+      setListenerError(false);
       return;
     }
 
@@ -405,16 +408,18 @@ export function useHearth() {
       (snap) => {
         const completions = snap.docs.map((d) => mapCompletion(d.id, d.data()));
         queryClient.setQueryData(['hearth', coupleId], completions);
+        setListenerError(false);
       },
       (error) => {
         logger.reportQueryDenied('useHearth.listener', error);
+        setListenerError(true);
       }
     );
 
     return unsubscribe;
-  }, [coupleId, queryClient]);
+  }, [coupleId, queryClient, retryNonce]);
 
-  return useQuery<HearthCompletion[]>({
+  const hearthQuery = useQuery<HearthCompletion[]>({
     queryKey: ['hearth', coupleId],
     queryFn: () =>
       queryClient.getQueryData<HearthCompletion[]>(['hearth', coupleId]) ?? [],
@@ -422,6 +427,16 @@ export function useHearth() {
     // No refetchInterval — the snapshot listener owns freshness
     staleTime: Infinity,
   });
+
+  return {
+    ...hearthQuery,
+    isError: hearthQuery.isError || listenerError,
+    refetch: async () => {
+      setListenerError(false);
+      setRetryNonce((n) => n + 1);
+      return hearthQuery.refetch();
+    },
+  };
 }
 
 /**

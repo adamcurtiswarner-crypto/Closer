@@ -125,7 +125,7 @@ export function RespondingScreen({
               <TextInput
                 style={[styles.heroInput, scale ? styles.heroInputScale : null]}
                 placeholder={scale ? t('today.scaleNotePlaceholder') : t('today.sharePlaceholder')}
-                placeholderTextColor={colors.onDark.faint}
+                placeholderTextColor={colors.onDark.muted}
                 multiline
                 textAlignVertical="top"
                 value={responseText}

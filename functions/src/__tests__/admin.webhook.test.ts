@@ -11,6 +11,7 @@
 
 const mockSubscriptionSet = jest.fn();
 const mockUserGet = jest.fn();
+const mockCoupleGet = jest.fn();
 const mockCoupleUpdate = jest.fn();
 const mockErrorLogAdd = jest.fn();
 
@@ -18,7 +19,7 @@ jest.mock('firebase-admin', () => {
   const firestoreFn = jest.fn(() => ({
     collection: jest.fn((name: string) => ({
       doc: jest.fn(() => ({
-        get: name === 'users' ? mockUserGet : jest.fn(),
+        get: name === 'users' ? mockUserGet : name === 'couples' ? mockCoupleGet : jest.fn(),
         set: name === 'subscriptions' ? mockSubscriptionSet : jest.fn(),
         update: name === 'couples' ? mockCoupleUpdate : jest.fn(),
       })),
@@ -120,6 +121,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   process.env.REVENUECAT_WEBHOOK_KEY = WEBHOOK_KEY;
   mockSubscriptionSet.mockResolvedValue(undefined);
+  mockCoupleGet.mockResolvedValue({ exists: true, data: () => ({}) });
   mockCoupleUpdate.mockResolvedValue(undefined);
   mockErrorLogAdd.mockResolvedValue(undefined);
   userWithCouple('couple-1');
@@ -325,6 +327,103 @@ describe('revenueCatWebhook — entitlement event branches (authenticated)', () 
     expect(res.statusCode).toBe(200);
     expect(mockSubscriptionSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'active', couple_id: null }),
+      { merge: true }
+    );
+    expect(mockCoupleUpdate).not.toHaveBeenCalled();
+  });
+
+  it('treats an empty couple_id as unpaired and does not throw', async () => {
+    userWithCouple('');
+    const res = createRes();
+
+    await invoke(
+      authedReq(eventBody('INITIAL_PURCHASE', { expiration_at_ms: EXPIRATION_MS })),
+      res
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(mockSubscriptionSet).toHaveBeenCalledWith(
+      expect.objectContaining({ couple_id: null }),
+      { merge: true }
+    );
+    expect(mockCoupleGet).not.toHaveBeenCalled();
+    expect(mockCoupleUpdate).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when the couple doc is missing', async () => {
+    mockCoupleGet.mockResolvedValue({ exists: false });
+    const res = createRes();
+
+    await invoke(
+      authedReq(eventBody('RENEWAL', { expiration_at_ms: EXPIRATION_MS })),
+      res
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(mockCoupleUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each(['UNCANCELLATION', 'SUBSCRIPTION_EXTENDED'])(
+    '%s reactivates the subscription and stamps couple premium_until',
+    async (type) => {
+      const res = createRes();
+
+      await invoke(
+        authedReq(eventBody(type, { expiration_at_ms: EXPIRATION_MS })),
+        res
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(mockSubscriptionSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 'user-1',
+          couple_id: 'couple-1',
+          status: 'active',
+          expires_at: expect.objectContaining({ __ms: EXPIRATION_MS }),
+        }),
+        { merge: true }
+      );
+      expect(mockCoupleUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          premium_until: expect.objectContaining({ __ms: EXPIRATION_MS }),
+          premium_source: 'user-1',
+        })
+      );
+    }
+  );
+
+  it('BILLING_ISSUE keeps the subscription active during the grace period', async () => {
+    const res = createRes();
+
+    await invoke(
+      authedReq(eventBody('BILLING_ISSUE', { expiration_at_ms: EXPIRATION_MS })),
+      res
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(mockSubscriptionSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: 'user-1',
+        status: 'active',
+        expires_at: expect.objectContaining({ __ms: EXPIRATION_MS }),
+      }),
+      { merge: true }
+    );
+    expect(mockCoupleUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        premium_until: expect.objectContaining({ __ms: EXPIRATION_MS }),
+      })
+    );
+  });
+
+  it('BILLING_ISSUE without expiry does not wipe couple premium_until', async () => {
+    const res = createRes();
+
+    await invoke(authedReq(eventBody('BILLING_ISSUE')), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(mockSubscriptionSet).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 'user-1', status: 'active' }),
       { merge: true }
     );
     expect(mockCoupleUpdate).not.toHaveBeenCalled();

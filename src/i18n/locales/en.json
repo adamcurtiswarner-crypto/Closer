@@ -347,6 +347,7 @@
     "safetyText": "Stoke is not therapy or crisis support. If you feel unsafe in your relationship, please seek help.",
     "safetyLink": "National Domestic Violence Hotline",
     "errorUpdateFrequency": "Couldn't update your prompt frequency. Please try again.",
+    "errorUpdatePartnerNotify": "Couldn't update partner notifications. Please try again.",
     "partnerLoveLanguageNotSet": "They haven't picked theirs yet",
     "subscriptionWarning": "You have an active subscription",
     "subscriptionWarningBody": "Deleting your account will not cancel your subscription. You will continue to be charged unless you cancel it first.",
@@ -440,13 +441,12 @@
   },
   "paywall": {
     "title": "Stoke Premium",
-    "subtitle": "Less than one therapy session per year. For both of you.",
+    "subtitle": "More room for the conversation, for both of you.",
     "features": {
-      "daily": "A new question for the two of you, every day",
       "followUps": "Unlimited follow-ups that go deeper when it matters",
       "usView": "Your alignment map — where you are close, where you differ",
       "categories": "Send each other questions from any category",
-      "history": "Your full relationship history, trends, and insights",
+      "history": "Your full history and trends",
       "privacy": "Private between you two, always"
     },
     "plans": {
@@ -466,7 +466,7 @@
     "termsLink": "Terms of Service",
     "privacyLink": "Privacy Policy",
     "notNow": "Not now",
-    "therapyAnchor": "One year of Stoke costs less than a single couples therapy session.",
+    "therapyAnchor": "The annual plan includes a 14-day free trial.",
     "ctaNoTrial": "Start Premium",
     "ctaSublineNoTrial": "{{price}}, cancel anytime"
   },
@@ -493,6 +493,7 @@
   "explore": {
     "eyebrow": "Browse by category",
     "title": "Explore",
+    "promptsHeading": "Explore prompts",
     "respond": "Respond",
     "waitingOn": "Waiting on {{name}}",
     "sealedLine": "Your answer is sealed until they respond.",
@@ -679,6 +680,7 @@
     "hearthTitle": "Your full history lives in Premium",
     "hearthBody": "This month glows right here, couch and all. Past months and your trends are kept for you in Premium.",
     "usViewLine": "The full picture is part of Stoke Premium",
+    "usViewHint": "See where you are close and where you differ.",
     "followUpTaste": "You've had a taste. Unlock unlimited follow-ups with Premium.",
     "exploreSendLimit": "You've used your {{count}} free questions this month.",
     "exploreSendsRemaining": "{{count}} free questions left this month",
@@ -738,6 +740,7 @@
     "notSet": "Not set yet",
     "emptyTitle": "A few more days together",
     "emptyBody": "Answer a few prompts and the picture will start to form.",
+    "loadError": "This didn't load. Check your connection and try again.",
     "cta": {
       "close_strong": "Protect this. Ask each other what's making it work.",
       "close_tender": "Check in here. A five-minute conversation goes a long way.",
@@ -866,8 +869,9 @@
     "disconnectTitle": "Disconnect Partner",
     "disconnectBody": "Are you sure you want to disconnect from your partner? This will remove your connection and you will need to reconnect with a new invite code.",
     "disconnect": "Disconnect",
-    "createInviteFailed": "Failed to create invite",
-    "cancelInviteFailed": "Failed to cancel invite",
-    "disconnectFailed": "Failed to disconnect"
+    "createInviteFailedTitle": "Could not create the invite",
+    "cancelInviteFailedTitle": "Could not cancel the invite",
+    "disconnectFailedTitle": "Could not disconnect",
+    "actionFailedBody": "Check your connection and try again."
   }
 }

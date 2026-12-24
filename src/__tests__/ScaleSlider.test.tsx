@@ -37,6 +37,12 @@ describe('ScaleSlider', () => {
     }
   });
 
+  it('wraps ten steps into two rows of five', () => {
+    const { getByTestId } = render(<ScaleSlider {...defaultProps} />);
+    expect(getByTestId('scale-row-0')).toBeTruthy();
+    expect(getByTestId('scale-row-1')).toBeTruthy();
+  });
+
   it('reports the tapped value through onChange', () => {
     const onChange = jest.fn();
     const { getByTestId } = render(

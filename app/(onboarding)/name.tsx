@@ -82,6 +82,7 @@ export default function NameScreen() {
           <Animated.View entering={FadeInUp.duration(500).delay(150)}>
             <Input
               placeholder={t('onboarding.name.placeholder')}
+              accessibilityLabel={t('onboarding.name.placeholder')}
               hint={t('onboarding.name.hint')}
               value={name}
               onChangeText={setName}

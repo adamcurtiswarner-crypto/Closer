@@ -63,6 +63,8 @@ export default function ReadyScreen() {
   };
 
   const handleTrialPaywallClose = () => {
+    // Shared close path for Not now and for a successful purchase/restore.
+    // The paywall itself does not log paywall_dismissed on purchase success.
     setShowTrialPaywall(false);
     router.replace('/(app)/today');
   };

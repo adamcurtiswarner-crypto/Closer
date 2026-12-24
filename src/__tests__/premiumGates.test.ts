@@ -135,6 +135,30 @@ describe('premiumGates', () => {
     });
   });
 
+  describe('usage query failed (fail closed)', () => {
+    it('locks follow-ups and explore sends instead of treating missing counts as zero', () => {
+      const gates = premiumGates({
+        gatesEnabled: true,
+        isPremium: false,
+        usageUnavailable: true,
+      });
+      expect(gates.followUpLocked).toBe(true);
+      expect(gates.exploreSendLocked).toBe(true);
+      expect(gates.freeFollowUpsRemaining).toBe(0);
+      expect(gates.freeExploreSendsRemaining).toBe(0);
+    });
+
+    it('does not lock a premium couple when usage is unavailable', () => {
+      const gates = premiumGates({
+        gatesEnabled: true,
+        isPremium: true,
+        usageUnavailable: true,
+      });
+      expect(gates.followUpLocked).toBe(false);
+      expect(gates.exploreSendLocked).toBe(false);
+    });
+  });
+
   describe('gate map keys', () => {
     it('includes the new remaining counters', () => {
       const gates = premiumGates({ gatesEnabled: true, isPremium: false });
