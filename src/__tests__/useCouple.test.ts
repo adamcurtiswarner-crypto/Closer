@@ -69,7 +69,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getDoc } from 'firebase/firestore';
 import { getIdToken, getIdTokenResult } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
-import { useCouple, useAcceptInvite, useDisconnectPartner } from '../hooks/useCouple';
+import { useCouple, useAcceptInvite, useDisconnectPartner, useCreateInvite } from '../hooks/useCouple';
 
 const mockHttpsCallable = httpsCallable as jest.Mock;
 const mockGetIdToken = getIdToken as jest.Mock;
@@ -94,6 +94,24 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // useAcceptInvite → acceptInvite callable
 // ---------------------------------------------------------------------------
+
+describe('useCreateInvite', () => {
+  it('calls the createInvite callable and refreshes the user', async () => {
+    const callable = jest.fn().mockResolvedValue({ data: { code: 'ABCD2345', coupleId: 'couple-9' } });
+    mockHttpsCallable.mockReturnValue(callable);
+
+    const { result } = renderHook(() => useCreateInvite(), { wrapper: createWrapper() });
+    let outcome: { code: string; shareMessage: string } | undefined;
+    await act(async () => {
+      outcome = await result.current.mutateAsync();
+    });
+
+    expect(mockHttpsCallable).toHaveBeenCalledWith({}, 'createInvite');
+    expect(callable).toHaveBeenCalled();
+    expect(outcome?.code).toBe('ABCD2345');
+    expect(mockRefreshUser).toHaveBeenCalled();
+  });
+});
 
 describe('useAcceptInvite', () => {
   it('calls the acceptInvite callable with the uppercased code', async () => {

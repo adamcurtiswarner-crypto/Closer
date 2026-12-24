@@ -109,10 +109,11 @@ export function ProfileCard() {
     setUploadingUser(true);
     hapticImpact(ImpactFeedbackStyle.Light);
     try {
-      const downloadUrl = await uploadProfilePhoto(user.id, picked.uri);
+      const uploaded = await uploadProfilePhoto(user.id, picked.uri);
       const userRef = doc(db, 'users', user.id);
       await updateDoc(userRef, {
-        photo_url: downloadUrl,
+        photo_url: uploaded.downloadUrl,
+        photo_path: uploaded.path,
         updated_at: serverTimestamp(),
       });
       await refreshUser();
@@ -142,10 +143,11 @@ export function ProfileCard() {
     setUploadingPartner(true);
     hapticImpact(ImpactFeedbackStyle.Light);
     try {
-      const downloadUrl = await uploadPartnerPhoto(user.coupleId, user.id, picked.uri);
+      const uploaded = await uploadPartnerPhoto(user.coupleId, user.id, picked.uri);
       const userRef = doc(db, 'users', user.id);
       await updateDoc(userRef, {
-        partner_photo_url: downloadUrl,
+        partner_photo_url: uploaded.downloadUrl,
+        partner_photo_path: uploaded.path,
         updated_at: serverTimestamp(),
       });
       await refreshUser();

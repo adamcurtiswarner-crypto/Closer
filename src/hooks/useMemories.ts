@@ -16,6 +16,8 @@ import { format } from 'date-fns';
 import { db } from '@/config/firebase';
 import { useAuth } from './useAuth';
 import { logEvent } from '@/services/analytics';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 
 interface CompletionResponse {
   user_id: string;
@@ -83,12 +85,12 @@ export function useWeeklyRecap(week?: string) {
           coupleId: data.couple_id,
           promptId: data.prompt_id,
           promptText,
-          responses: (data.responses || []).map((r: any) => ({
+          responses: await Promise.all((data.responses || []).map(async (r: any) => ({
             user_id: r.user_id,
             response_text: r.response_text,
-            image_url: r.image_url || null,
+            image_url: await resolveStoredMedia(pickStoredMedia(r.image_path, r.image_url)),
             submitted_at: r.submitted_at?.toDate() || null,
-          })),
+          }))),
           week: data.week,
           isMemorySaved: data.is_memory_saved || false,
           completedAt: data.completed_at?.toDate() || null,
@@ -120,28 +122,29 @@ export function useSavedMemories() {
       );
       const snap = await getDocs(memoriesQuery);
 
-      return snap.docs
-        .map((docSnap) => {
+      const memories = await Promise.all(
+        snap.docs.map(async (docSnap) => {
           const data = docSnap.data();
           return {
             id: docSnap.id,
             completionId: data.completion_id,
             promptText: data.prompt_text,
-            responses: (data.responses || []).map((r: any) => ({
+            responses: await Promise.all((data.responses || []).map(async (r: any) => ({
               userId: r.user_id,
               displayName: r.display_name,
               responseText: r.response_text,
-              imageUrl: r.image_url || null,
-            })),
+              imageUrl: await resolveStoredMedia(pickStoredMedia(r.image_path, r.image_url)),
+            }))),
             week: data.week,
             savedAt: data.saved_at?.toDate() || null,
             completedAt: data.completed_at?.toDate() || null,
           };
         })
-        .sort((a, b) => {
-          if (!a.savedAt || !b.savedAt) return 0;
-          return b.savedAt.getTime() - a.savedAt.getTime();
-        });
+      );
+      return memories.sort((a, b) => {
+        if (!a.savedAt || !b.savedAt) return 0;
+        return b.savedAt.getTime() - a.savedAt.getTime();
+      });
     },
     enabled: !!user?.coupleId,
   });

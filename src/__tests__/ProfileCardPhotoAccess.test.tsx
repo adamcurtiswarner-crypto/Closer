@@ -133,7 +133,10 @@ describe('ProfileCard photo access', () => {
 
   it('uploads the selected image uri on the happy path', async () => {
     mockPickImage.mockResolvedValue({ uri: 'file:///photos/new.jpg' });
-    mockUploadProfilePhoto.mockResolvedValue('https://example.com/dl.jpg');
+    mockUploadProfilePhoto.mockResolvedValue({
+      path: 'avatars/user-1/profile.jpg',
+      downloadUrl: 'https://example.com/dl.jpg',
+    });
     const { getByText } = render(<ProfileCard />);
 
     fireEvent.press(getByText('A'));

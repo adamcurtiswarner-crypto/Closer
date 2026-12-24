@@ -86,7 +86,7 @@
       "join": "Join",
       "invalidCode": "Invalid code",
       "invalidCodeBody": "This code isn't valid or has expired. Ask your partner for a new one.",
-      "enterSixChar": "Please enter a 6-character code.",
+      "enterSixChar": "Please enter the invite code.",
       "clipboardFilled": "Filled in from your clipboard",
       "errors": {
         "alreadyPairedTitle": "Already paired",

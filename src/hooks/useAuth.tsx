@@ -20,6 +20,8 @@ import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 import { auth, db } from '@/config/firebase';
 import { unregisterPushToken } from '@/services/notifications';
+import { resolveStoredMedia } from '@/services/storageUri';
+import { pickStoredMedia } from '@/utils/storageUri';
 import { logger } from '@/utils/logger';
 import { User, ToneCalibration, RelationshipStage } from '@/types';
 
@@ -122,8 +124,10 @@ function useAuthInternal(): AuthState & AuthActions {
           timezone: deviceTimezone || data.timezone,
           toneCalibration: data.tone_calibration || 'solid',
           isOnboarded: data.is_onboarded || false,
-          photoUrl: data.photo_url || null,
-          partnerPhotoUrl: data.partner_photo_url || null,
+          photoUrl: await resolveStoredMedia(pickStoredMedia(data.photo_path, data.photo_url)),
+          partnerPhotoUrl: await resolveStoredMedia(
+            pickStoredMedia(data.partner_photo_path, data.partner_photo_url)
+          ),
           loveLanguage: data.love_language || null,
           locale: data.locale || null,
           relationshipStage: data.relationship_stage || null,

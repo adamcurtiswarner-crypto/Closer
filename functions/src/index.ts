@@ -69,7 +69,7 @@ export {
 
 export * from './users';
 
-export { acceptInvite } from './invites';
+export { acceptInvite, createInvite } from './invites';
 
 export {
   onResponseSubmitted,

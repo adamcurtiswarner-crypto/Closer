@@ -33,6 +33,7 @@ module.exports = {
       '<rootDir>/src/__mocks__/react-native-shared-group-preferences.ts',
     '^rn-emoji-keyboard$': '<rootDir>/src/__mocks__/rn-emoji-keyboard.tsx',
     '^react-native-reanimated$': '<rootDir>/src/__mocks__/react-native-reanimated.ts',
+    '^firebase/storage$': '<rootDir>/src/__mocks__/firebase-storage.ts',
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   testMatch: ['**/__tests__/**/*.(ts|tsx)', '**/*.(test|spec).(ts|tsx)'],

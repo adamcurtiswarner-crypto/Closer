@@ -72,6 +72,7 @@ describe('extractInviteCode', () => {
       ['https://stoke-5f762.web.app/join/ABC123?from=Sam', 'ABC123'],
       ['https://link.getstoke.io/join/XYZ789', 'XYZ789'],
       ['https://link.getstoke.io/join/xyz789', 'XYZ789'],
+      ['https://stoke-5f762.web.app/join/ABC12345', 'ABC12345'],
     ])('parses %s', (url, expected) => {
       expect(extractInviteCode(url)).toBe(expected);
     });

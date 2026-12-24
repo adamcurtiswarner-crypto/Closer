@@ -28,11 +28,11 @@ export function useAddPhoto() {
         },
       );
 
-      const imageUrl = await uploadStandalonePhoto(user.coupleId, photoRef.id, input.uri);
+      const uploaded = await uploadStandalonePhoto(user.coupleId, photoRef.id, input.uri);
 
       await updateDoc(
         doc(db, 'couples', user.coupleId, 'photos', photoRef.id),
-        { image_url: imageUrl },
+        { image_url: uploaded.downloadUrl, image_path: uploaded.path },
       );
 
       logEvent('photo_standalone_uploaded', {});

@@ -375,6 +375,9 @@ service cloud.firestore {
       // invites and accept a stranger's.
       allow read: if isAuthenticated() &&
         resource.data.inviter_id == request.auth.uid;
+      // Client create stays allowed so TestFlight build 75 can still mint
+      // 6-character invites. New clients call the createInvite callable.
+      // Remove client create only after build 75 is retired.
       allow create: if isAuthenticated() &&
         request.resource.data.inviter_id == request.auth.uid &&
         request.resource.data.status == 'pending' &&
@@ -458,7 +461,7 @@ service cloud.firestore {
         request.resource.data.assignment_id == resource.data.assignment_id &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'prompt_id', 'prompt_text', 'category',
-          'response_text', 'response_score', 'image_url',
+          'response_text', 'response_score', 'image_url', 'image_path',
           'status', 'submitted_at',
           'emotional_response', 'talked_about_it',
           'response_length', 'time_to_respond_seconds',

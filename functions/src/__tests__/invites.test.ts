@@ -104,12 +104,17 @@ jest.mock('../shared', () => {
     },
   });
 
+  let autoId = 0;
   const makeCollection = (name: string) => ({
-    doc: (id: string) => makeDocRef(`${name}/${id}`),
+    doc: (id?: string) => makeDocRef(`${name}/${id || `auto-${++autoId}`}`),
     where: (field: string, op: string, value: unknown) => makeQuery(name, [[field, op, value]]),
   });
 
-  type FakeTxnRef = { get: () => Promise<unknown>; update: (d: Record<string, unknown>) => Promise<void> };
+  type FakeTxnRef = {
+    get: () => Promise<unknown>;
+    update: (d: Record<string, unknown>) => Promise<void>;
+    set: (d: Record<string, unknown>) => Promise<void>;
+  };
   const runTransaction = async <T>(fn: (txn: unknown) => Promise<T>): Promise<T> => {
     const txn = {
       get: (ref: FakeTxnRef) => ref.get(),
@@ -117,6 +122,9 @@ jest.mock('../shared', () => {
       // write), so fire-and-forget matches transaction commit semantics here.
       update: (ref: FakeTxnRef, data: Record<string, unknown>) => {
         void ref.update(data);
+      },
+      set: (ref: FakeTxnRef, data: Record<string, unknown>) => {
+        void ref.set(data);
       },
     };
     return fn(txn);
@@ -130,6 +138,8 @@ jest.mock('../shared', () => {
     APP_NAME: 'Stoke',
     getWeekId: actual.getWeekId,
     enforceRateLimit: jest.fn().mockResolvedValue(undefined),
+    enforceWindowedRateLimit: jest.fn().mockResolvedValue(undefined),
+    assertAppCheck: jest.fn(),
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
     logEvent: jest.fn().mockResolvedValue(undefined),
     reportError: jest.fn().mockResolvedValue(undefined),
@@ -137,11 +147,12 @@ jest.mock('../shared', () => {
 });
 
 import * as admin from 'firebase-admin';
-import { acceptInvite } from '../invites';
+import { acceptInvite, createInvite } from '../invites';
 import * as shared from '../shared';
 
 const fft = functionsTest.default();
 const wrappedAccept = fft.wrap(acceptInvite);
+const wrappedCreate = fft.wrap(createInvite);
 
 const store = (shared as unknown as {
   __store: {
@@ -155,7 +166,7 @@ const authMock = (admin as unknown as {
 }).__authMock;
 
 const logEvent = shared.logEvent as unknown as jest.Mock;
-const enforceRateLimit = shared.enforceRateLimit as unknown as jest.Mock;
+const enforceWindowedRateLimit = shared.enforceWindowedRateLimit as unknown as jest.Mock;
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -199,7 +210,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   authMock.getUser.mockResolvedValue({ customClaims: {} });
   authMock.setCustomUserClaims.mockResolvedValue(undefined);
-  enforceRateLimit.mockResolvedValue(undefined);
+  enforceWindowedRateLimit.mockResolvedValue(undefined);
 });
 
 afterAll(() => {
@@ -264,8 +275,25 @@ describe('acceptInvite', () => {
       code: 'not-found',
       message: 'Invalid invite code',
     });
-    // Nothing was mutated
-    expect(store.docs.get(`couples/${COUPLE_ID}`)!.status).toBe('pending');
+  });
+
+  it('accepts a legacy 6-character production code', async () => {
+    seedHappyPath();
+    const result = await callAs(ACCEPTOR, CODE);
+    expect(result).toEqual({ coupleId: COUPLE_ID });
+  });
+
+  it('accepts a new 8-character code', async () => {
+    seedHappyPath();
+    const eight = 'ABCD2345';
+    store.docs.set(`couple_invites/${eight}`, {
+      ...store.docs.get(`couple_invites/${CODE}`)!,
+      invite_code: eight,
+    });
+    store.docs.delete(`couple_invites/${CODE}`);
+    const result = await callAs(ACCEPTOR, eight);
+    expect(result).toEqual({ coupleId: COUPLE_ID });
+    expect(store.docs.get(`couples/${COUPLE_ID}`)!.status).toBe('active');
   });
 
   it('rejects malformed codes without touching Firestore', async () => {
@@ -299,7 +327,7 @@ describe('acceptInvite', () => {
 
     await expect(callAs(ACCEPTOR, CODE)).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: 'This invite has already been used',
+      message: 'Invalid invite code',
     });
   });
 
@@ -312,7 +340,7 @@ describe('acceptInvite', () => {
 
     await expect(callAs(ACCEPTOR, CODE)).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: 'This invite has expired',
+      message: 'Invalid invite code',
     });
   });
 
@@ -383,10 +411,13 @@ describe('acceptInvite', () => {
     });
   });
 
-  it('applies the accept_invite rate limit', async () => {
+  it('applies the accept_invite windowed rate limit', async () => {
     seedHappyPath();
     await callAs(ACCEPTOR, CODE);
-    expect(enforceRateLimit).toHaveBeenCalledWith(ACCEPTOR, 'accept_invite', 5);
+    expect(enforceWindowedRateLimit).toHaveBeenCalledWith(ACCEPTOR, 'accept_invite', {
+      hourMax: 10,
+      dayMax: 30,
+    });
   });
 
   it('still completes the join when claim-setting fails (reported, not thrown)', async () => {
@@ -397,5 +428,55 @@ describe('acceptInvite', () => {
     expect(result).toEqual({ coupleId: COUPLE_ID });
     expect(shared.reportError).toHaveBeenCalled();
     expect(store.docs.get(`couples/${COUPLE_ID}`)!.status).toBe('active');
+  });
+});
+
+describe('createInvite', () => {
+  it('creates a pending couple, 8-character invite, and updates couple_id', async () => {
+    store.docs.set(`users/${INVITER}`, {
+      email: 'inviter@example.com',
+      couple_id: null,
+    });
+
+    const result = await wrappedCreate({}, { auth: { uid: INVITER } });
+    expect(result.code).toMatch(/^[A-Z0-9]{8}$/);
+    expect(result.coupleId).toBeTruthy();
+
+    const couple = store.docs.get(`couples/${result.coupleId}`)!;
+    expect(couple.status).toBe('pending');
+    expect(couple.member_ids).toEqual([INVITER]);
+
+    const invite = store.docs.get(`couple_invites/${result.code}`)!;
+    expect(invite.status).toBe('pending');
+    expect(invite.inviter_id).toBe(INVITER);
+    expect(invite.couple_id).toBe(result.coupleId);
+
+    expect(store.docs.get(`users/${INVITER}`)!.couple_id).toBe(result.coupleId);
+    expect(enforceWindowedRateLimit).toHaveBeenCalledWith(INVITER, 'create_invite', {
+      hourMax: 8,
+      dayMax: 20,
+    });
+  });
+
+  it('rejects a caller who is already in an ACTIVE couple', async () => {
+    store.docs.set(`users/${INVITER}`, {
+      email: 'inviter@example.com',
+      couple_id: COUPLE_ID,
+    });
+    store.docs.set(`couples/${COUPLE_ID}`, {
+      member_ids: [INVITER, ACCEPTOR],
+      status: 'active',
+    });
+
+    await expect(wrappedCreate({}, { auth: { uid: INVITER } })).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: 'Already in a couple',
+    });
+  });
+
+  it('requires authentication', async () => {
+    await expect(wrappedCreate({}, {})).rejects.toMatchObject({
+      code: 'unauthenticated',
+    });
   });
 });

@@ -1196,4 +1196,58 @@ describe('storage rules (coupleId custom claim)', () => {
       storage.ref(`chat/${COUPLE_ID}/notes.txt`).put(IMG, { contentType: 'text/plain' }).then()
     );
   });
+
+  it('rejects image/svg+xml uploads', async () => {
+    const storage = asCoupleMember(MEMBER_A, COUPLE_ID).storage();
+    await assertFails(
+      storage
+        .ref(`chat/${COUPLE_ID}/note_${MEMBER_A}.jpg`)
+        .put(IMG, { contentType: 'image/svg+xml' })
+        .then()
+    );
+  });
+
+  it.each(['image/jpeg', 'image/png', 'image/heic', 'image/webp'])(
+    'allows %s uploads on a couple path',
+    async (contentType) => {
+      const storage = asCoupleMember(MEMBER_A, COUPLE_ID).storage();
+      await assertSucceeds(
+        storage
+          .ref(`responses/${COUPLE_ID}/assign-mime/${MEMBER_A}.jpg`)
+          .put(IMG, { contentType })
+          .then()
+      );
+    }
+  );
+
+  it('rejects files at or above the 10MB size limit', async () => {
+    const storage = asCoupleMember(MEMBER_A, COUPLE_ID).storage();
+    const tooBig = new Uint8Array(10 * 1024 * 1024);
+    await assertFails(
+      storage
+        .ref(`responses/${COUPLE_ID}/assign-big/${MEMBER_A}.jpg`)
+        .put(tooBig, META)
+        .then()
+    );
+  });
+
+  it('allows a member to delete their own response image', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.storage().ref(`responses/${COUPLE_ID}/assign-del/${MEMBER_A}.jpg`).put(IMG, META);
+    });
+    const storage = asCoupleMember(MEMBER_A, COUPLE_ID).storage();
+    await assertSucceeds(
+      storage.ref(`responses/${COUPLE_ID}/assign-del/${MEMBER_A}.jpg`).delete().then()
+    );
+  });
+
+  it('denies a couple member writing a response image under another uid', async () => {
+    const storage = asCoupleMember(MEMBER_A, COUPLE_ID).storage();
+    await assertFails(
+      storage
+        .ref(`responses/${COUPLE_ID}/assign-owner/${MEMBER_B}.jpg`)
+        .put(IMG, META)
+        .then()
+    );
+  });
 });
