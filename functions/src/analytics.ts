@@ -20,6 +20,42 @@ const BQ_TABLE = 'events';
 const EXPORT_BATCH_SIZE = 500;
 const EXPORT_MAX_EVENTS = 10000;
 
+export interface BigQueryEventRow {
+  id: string;
+  event_name: string | null;
+  user_id: null;
+  couple_id: null;
+  properties: string | null;
+  platform: string | null;
+  app_version: string | null;
+  session_id: null;
+  timestamp: Date | null;
+  date: string | null;
+  week: string | null;
+  created_at: Date | null;
+}
+
+/** Row written to stoke_analytics.events. Identifiers are always nulled. */
+export function toBigQueryEventRow(
+  id: string,
+  data: admin.firestore.DocumentData
+): BigQueryEventRow {
+  return {
+    id,
+    event_name: data.event_name || null,
+    user_id: null,
+    couple_id: null,
+    properties: data.properties ? JSON.stringify(data.properties) : null,
+    platform: data.platform || null,
+    app_version: data.app_version || null,
+    session_id: null,
+    timestamp: data.timestamp?.toDate?.() || null,
+    date: data.date || null,
+    week: data.week || null,
+    created_at: data.created_at?.toDate?.() || null,
+  };
+}
+
 // ============================================
 // PRIVATE: Export Events Batch
 // ============================================
@@ -46,24 +82,9 @@ async function exportEventsBatch(cutoffDate: Date): Promise<{ exported: number; 
     const eventsSnap = await eventsQuery.get();
     if (eventsSnap.empty) break;
 
-    // Transform events for BigQuery
-    const rows = eventsSnap.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        event_name: data.event_name || null,
-        user_id: data.user_id || null,
-        couple_id: data.couple_id || null,
-        properties: data.properties ? JSON.stringify(data.properties) : null,
-        platform: data.platform || null,
-        app_version: data.app_version || null,
-        session_id: data.session_id || null,
-        timestamp: data.timestamp?.toDate?.() || null,
-        date: data.date || null,
-        week: data.week || null,
-        created_at: data.created_at?.toDate?.() || null,
-      };
-    });
+    // Transform events for BigQuery. Account, couple, and session identifiers
+    // are dropped at export so the warehouse stays de-identified.
+    const rows = eventsSnap.docs.map((doc) => toBigQueryEventRow(doc.id, doc.data()));
 
     // Insert to BigQuery
     await bigquery.dataset(BQ_DATASET).table(BQ_TABLE).insert(rows);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   StyleSheet,
 } from 'react-native';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { logEvent } from '@/services/analytics';
 import { THERAPIST_RESOURCES } from '@/config/therapistResources';
 import type { TherapistResource } from '@/config/therapistResources';
 import { logger } from '@/utils/logger';
@@ -34,25 +33,12 @@ interface SafetyResourcesProps {
  * Quiet safety off-ramp. Shown once after a submission whose text contains
  * crisis language — never blocking, never labeling. Offers a handful of
  * real supports and a single way to dismiss.
+ *
+ * Views and link taps on this screen are intentionally not logged. A
+ * crisis-match event tied to an account would be a health-adjacent record.
  */
 export function SafetyResources({ visible, onClose }: SafetyResourcesProps) {
-  const loggedRef = useRef(false);
-
-  useEffect(() => {
-    if (visible && !loggedRef.current) {
-      loggedRef.current = true;
-      logEvent('safety_resources_shown');
-    }
-    if (!visible) {
-      loggedRef.current = false;
-    }
-  }, [visible]);
-
   const handleOpen = async (resource: TherapistResource) => {
-    logEvent('resource_link_opened', {
-      resource_id: resource.id,
-      category: resource.category,
-    });
     try {
       await Linking.openURL(resource.phone ? `tel:${resource.phone}` : resource.url);
     } catch (error) {

@@ -41,35 +41,30 @@ describe('SafetyResources', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the crisis line as a tel: link and logs the tap', () => {
+  it('opens the crisis line as a tel: link without logging the tap', () => {
     const { getByTestId } = render(<SafetyResources visible onClose={jest.fn()} />);
     fireEvent.press(getByTestId('safety-resource-lifeline_988'));
     expect(mockOpenURL).toHaveBeenCalledWith('tel:988');
-    expect(logEvent).toHaveBeenCalledWith('resource_link_opened', {
-      resource_id: 'lifeline_988',
-      category: 'crisis_support',
-    });
+    expect(logEvent).not.toHaveBeenCalled();
   });
 
   it('opens the therapist finder as a regular URL', () => {
     const { getByTestId } = render(<SafetyResources visible onClose={jest.fn()} />);
     fireEvent.press(getByTestId('safety-resource-regain'));
     expect(mockOpenURL).toHaveBeenCalledWith('https://www.regain.us');
+    expect(logEvent).not.toHaveBeenCalled();
   });
 
-  it('logs safety_resources_shown exactly once per visible presentation', () => {
+  it('does not log safety_resources_shown when the screen is presented', () => {
     const { rerender } = render(<SafetyResources visible onClose={jest.fn()} />);
     rerender(<SafetyResources visible onClose={jest.fn()} />);
-
-    const shownCalls = (logEvent as jest.Mock).mock.calls.filter(
-      ([name]) => name === 'safety_resources_shown'
-    );
-    expect(shownCalls).toHaveLength(1);
+    expect(logEvent).not.toHaveBeenCalledWith('safety_resources_shown');
+    expect(logEvent).not.toHaveBeenCalled();
   });
 
   it('does not log when not visible', () => {
     render(<SafetyResources visible={false} onClose={jest.fn()} />);
-    expect(logEvent).not.toHaveBeenCalledWith('safety_resources_shown');
+    expect(logEvent).not.toHaveBeenCalled();
   });
 
   it('curated list resolves 2-4 real resources from the config', () => {

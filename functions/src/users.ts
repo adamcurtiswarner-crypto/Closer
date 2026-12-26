@@ -19,8 +19,20 @@ interface EmbeddedResponse {
   response_text: string;
   response_text_encrypted: string;
   image_url: string | null;
+  response_score?: number | null;
   [key: string]: unknown;
 }
+
+interface ClarifyEntry {
+  question?: unknown;
+  asked_at?: unknown;
+  answer?: unknown;
+  answered_at?: unknown;
+  [key: string]: unknown;
+}
+
+const PURGE_DELAY_DAYS = 29;
+const REMOVED = '[removed]';
 
 // ============================================
 // SHARED SCRUB HELPERS
@@ -31,29 +43,120 @@ interface EmbeddedResponse {
 // all three — these helpers are the single source of truth for the embedded
 // copies (used by anonymizeMyResponses and cleanupDeletedAccounts).
 
+/**
+ * Clarify entries live on prompt_completions.clarify, keyed by the ASKER's
+ * uid: { question, asked_at, answer, answered_at }. The question is authored
+ * by the asker; the answer is authored by the other partner.
+ */
+export function scrubClarifyForUser(
+  clarify: unknown,
+  userId: string
+): { next: Record<string, unknown> | null; changed: boolean } {
+  if (!clarify || typeof clarify !== 'object') {
+    return { next: null, changed: false };
+  }
+
+  const source = clarify as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...source };
+  let changed = false;
+
+  for (const [askerId, raw] of Object.entries(source)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = { ...(raw as ClarifyEntry) };
+
+    if (askerId === userId) {
+      if (entry.question !== REMOVED) {
+        entry.question = REMOVED;
+        changed = true;
+      }
+    } else if (typeof entry.answer === 'string' && entry.answer.length > 0 && entry.answer !== REMOVED) {
+      // Two-person couple: the answer on the partner's entry is this user's text.
+      entry.answer = REMOVED;
+      changed = true;
+    }
+
+    next[askerId] = entry;
+  }
+
+  return { next, changed };
+}
+
+function scrubEmbeddedResponse(
+  response: EmbeddedResponse,
+  options: { nullScore: boolean }
+): EmbeddedResponse {
+  return {
+    ...response,
+    response_text: REMOVED,
+    response_text_encrypted: REMOVED,
+    image_url: null,
+    ...(options.nullScore ? { response_score: null } : {}),
+  };
+}
+
 /** Scrubs the user's embedded copy inside prompt_completions/{assignmentId}. */
-async function scrubUserFromCompletion(assignmentId: string, userId: string): Promise<void> {
+async function scrubUserFromCompletion(
+  assignmentId: string,
+  userId: string,
+  options: { nullScore: boolean } = { nullScore: false }
+): Promise<void> {
   const completionRef = db.collection('prompt_completions').doc(assignmentId);
   const completionDoc = await completionRef.get();
   if (!completionDoc.exists) return;
 
   const completionData = completionDoc.data()!;
   const responses = (completionData.responses || []) as EmbeddedResponse[];
-  if (!responses.some((r) => r.user_id === userId)) return;
+  const hasOwnResponse = responses.some((r) => r.user_id === userId);
+  const clarifyScrub = scrubClarifyForUser(completionData.clarify, userId);
 
-  const updatedResponses = responses.map((r) =>
-    r.user_id === userId
-      ? { ...r, response_text: '[removed]', response_text_encrypted: '[removed]', image_url: null }
-      : r
-  );
-  await completionRef.update({
-    responses: updatedResponses,
+  if (!hasOwnResponse && !clarifyScrub.changed) return;
+
+  const updates: Record<string, unknown> = {
     updated_at: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  };
+
+  if (hasOwnResponse) {
+    updates.responses = responses.map((r) =>
+      r.user_id === userId ? scrubEmbeddedResponse(r, options) : r
+    );
+  }
+  if (clarifyScrub.changed && clarifyScrub.next) {
+    updates.clarify = clarifyScrub.next;
+  }
+
+  await completionRef.update(updates);
+}
+
+async function scrubUserClarifyAcrossCouple(
+  coupleId: string,
+  userId: string,
+  options: { nullScore: boolean }
+): Promise<void> {
+  const completionsSnap = await db
+    .collection('prompt_completions')
+    .where('couple_id', '==', coupleId)
+    .get();
+
+  for (const completionDoc of completionsSnap.docs) {
+    await scrubUserFromCompletion(completionDoc.id, userId, options);
+  }
+}
+
+async function tryDeleteStorageObject(objectPath: string): Promise<void> {
+  try {
+    const bucket = admin.storage().bucket();
+    await bucket.file(objectPath).delete();
+  } catch {
+    // Missing objects must never block the rest of the purge.
+  }
 }
 
 /** Scrubs the user's embedded copies across the couple's memory_artifacts. */
-async function scrubUserFromMemoryArtifacts(coupleId: string, userId: string): Promise<void> {
+async function scrubUserFromMemoryArtifacts(
+  coupleId: string,
+  userId: string,
+  options: { nullScore: boolean } = { nullScore: false }
+): Promise<void> {
   const memoriesSnap = await db
     .collection('memory_artifacts')
     .where('couple_id', '==', coupleId)
@@ -66,7 +169,7 @@ async function scrubUserFromMemoryArtifacts(coupleId: string, userId: string): P
 
     const updatedResponses = memoryResponses.map((r) =>
       r.user_id === userId
-        ? { ...r, response_text: '[removed]', response_text_encrypted: '[removed]', image_url: null }
+        ? scrubEmbeddedResponse(r, options)
         : r
     );
     await memoryDoc.ref.update({
@@ -95,9 +198,10 @@ export const deleteAccount = functions.https.onCall(async (data, context) => {
 
   const userData = userDoc.data()!;
   const now = new Date();
-  const scheduledPurgeAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const scheduledPurgeAt = new Date(now.getTime() + PURGE_DELAY_DAYS * 24 * 60 * 60 * 1000);
 
-  // Mark user as deleted with 30-day purge window.
+  // Mark user as deleted with a 29-day purge window. The daily 3 AM PT cron
+  // then always finishes inside the promised 30 days.
   // purge_couple_id snapshots couple_id BEFORE the couple dissolution below
   // nulls it — cleanupDeletedAccounts needs it to purge chat messages and
   // the embedded response copies 30 days from now.
@@ -220,14 +324,15 @@ export const cleanupDeletedAccounts = functions.pubsub
               }
             }
             if (rData.assignment_id) {
-              await scrubUserFromCompletion(rData.assignment_id, userId);
+              await scrubUserFromCompletion(rData.assignment_id, userId, { nullScore: true });
             }
             await responseDoc.ref.delete();
           }
 
-          // Scrub embedded copies inside the couple's memory_artifacts
+          // Scrub embedded copies and leftover clarify entries for the couple
           if (purgeCoupleId) {
-            await scrubUserFromMemoryArtifacts(purgeCoupleId, userId);
+            await scrubUserClarifyAcrossCouple(purgeCoupleId, userId, { nullScore: true });
+            await scrubUserFromMemoryArtifacts(purgeCoupleId, userId, { nullScore: true });
           }
 
           // Delete events
@@ -268,12 +373,13 @@ export const cleanupDeletedAccounts = functions.pubsub
             }
           }
 
-          // Delete profile photo from Storage
-          try {
-            const bucket = admin.storage().bucket();
-            await bucket.file(`users/${userId}/profile.jpg`).delete();
-          } catch (e) {
-            // Photo may not exist
+          // Delete profile and partner photos. Current uploads land at
+          // avatars/{uid}/profile.jpg and partner-photos/{coupleId}/{uid}.jpg;
+          // the legacy users/{uid}/profile.jpg path is still attempted.
+          await tryDeleteStorageObject(`avatars/${userId}/profile.jpg`);
+          await tryDeleteStorageObject(`users/${userId}/profile.jpg`);
+          if (purgeCoupleId) {
+            await tryDeleteStorageObject(`partner-photos/${purgeCoupleId}/${userId}.jpg`);
           }
 
           // Delete the user doc itself
@@ -593,13 +699,15 @@ export const anonymizeMyResponses = functions.https.onCall(async (data, context)
 
     // Update corresponding prompt_completions
     if (responseData.assignment_id) {
-      await scrubUserFromCompletion(responseData.assignment_id, userId);
+      await scrubUserFromCompletion(responseData.assignment_id, userId, { nullScore: false });
     }
   }
 
-  // Update memory_artifacts where user's response appears
+  // Clarify text is authored content too — scrub it even if a completion
+  // was missed by the per-response loop. Numeric scores stay on anonymize.
   if (userData.couple_id) {
-    await scrubUserFromMemoryArtifacts(userData.couple_id, userId);
+    await scrubUserClarifyAcrossCouple(userData.couple_id, userId, { nullScore: false });
+    await scrubUserFromMemoryArtifacts(userData.couple_id, userId, { nullScore: false });
   }
 
   // Anonymize chat messages
