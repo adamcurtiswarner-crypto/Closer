@@ -19,6 +19,7 @@ const BQ_DATASET = 'stoke_analytics';
 const BQ_TABLE = 'events';
 const EXPORT_BATCH_SIZE = 500;
 const EXPORT_MAX_EVENTS = 10000;
+const EXPORT_PROPERTY_DENYLIST = new Set(['emotional_response', 'response_id']);
 
 export interface BigQueryEventRow {
   id: string;
@@ -35,6 +36,47 @@ export interface BigQueryEventRow {
   created_at: Date | null;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stripSensitiveExportProperties(
+  properties: Record<string, unknown>
+): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    if (!EXPORT_PROPERTY_DENYLIST.has(key)) {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
+
+/**
+ * Serialize event properties for BigQuery without mutating the Firestore doc.
+ * Strips emotional_response and response_id from object or JSON-string payloads.
+ */
+function serializeExportProperties(properties: unknown): string | null {
+  if (!properties) {
+    return null;
+  }
+
+  let value: unknown = properties;
+  if (typeof properties === 'string') {
+    try {
+      value = JSON.parse(properties);
+    } catch {
+      return JSON.stringify(properties);
+    }
+  }
+
+  if (isPlainObject(value)) {
+    return JSON.stringify(stripSensitiveExportProperties(value));
+  }
+
+  return JSON.stringify(value);
+}
+
 /** Row written to stoke_analytics.events. Identifiers are always nulled. */
 export function toBigQueryEventRow(
   id: string,
@@ -45,7 +87,7 @@ export function toBigQueryEventRow(
     event_name: data.event_name || null,
     user_id: null,
     couple_id: null,
-    properties: data.properties ? JSON.stringify(data.properties) : null,
+    properties: serializeExportProperties(data.properties),
     platform: data.platform || null,
     app_version: data.app_version || null,
     session_id: null,
