@@ -1,7 +1,7 @@
 {
   "version": "6.0",
   "created": "2026-10-08",
-  "updated": "2026-11-11",
+  "updated": "2026-12-26",
   "total_prompts": 345,
   "notes": "Second batch of scored couple prompts expanding v5 from 60 to 360 total. Adds ~5 surface, ~12 medium, ~8 deep per category to fix depth progression death spiral and pool exhaustion after 60 days. Personalized with {partner} tokens 2026-11-06. Added 45 situational prompts (15 each for money, everyday_life, communication) to deepen stress-zone categories.",
   "distribution": {
@@ -4706,7 +4706,7 @@
     },
     {
       "id": "V6-FUN-18",
-      "text": "How much joy do you and {partner} create together versus consume together?",
+      "text": "How much of your fun with {partner} is something you make, not just watch?",
       "hint": null,
       "type": "fun_play",
       "category": "fun_play",
@@ -4734,7 +4734,7 @@
     },
     {
       "id": "V6-FUN-19",
-      "text": "How much has the way you and {partner} have fun changed over time?",
+      "text": "How well has your fun with {partner} kept up as life has changed?",
       "hint": null,
       "type": "fun_play",
       "category": "fun_play",
@@ -4790,7 +4790,7 @@
     },
     {
       "id": "V6-FUN-21",
-      "text": "How worried are you that fun is slowly draining from your time with {partner}?",
+      "text": "How confident are you that fun still has a place with {partner}?",
       "hint": null,
       "type": "fun_play",
       "category": "fun_play",
@@ -4846,7 +4846,7 @@
     },
     {
       "id": "V6-FUN-23",
-      "text": "How much do you miss the way you and {partner} used to play together?",
+      "text": "How playful do you and {partner} still feel together?",
       "hint": null,
       "type": "fun_play",
       "category": "fun_play",
@@ -5406,7 +5406,7 @@
     },
     {
       "id": "V6-FUT-18",
-      "text": "How afraid are you that your path and {partner}'s are quietly diverging?",
+      "text": "How sure are you that you and {partner} are heading the same way?",
       "hint": null,
       "type": "future_dreams",
       "category": "future_dreams",
@@ -5434,7 +5434,7 @@
     },
     {
       "id": "V6-FUT-19",
-      "text": "How much have you given up a dream to keep the peace with {partner}?",
+      "text": "How much room is there for your own dreams alongside {partner}'s?",
       "hint": null,
       "type": "future_dreams",
       "category": "future_dreams",
@@ -6106,7 +6106,7 @@
     },
     {
       "id": "V6-EVD-18",
-      "text": "How much resentment is building between you and {partner} around daily responsibilities?",
+      "text": "How free of resentment are daily responsibilities between you and {partner}?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -6190,7 +6190,7 @@
     },
     {
       "id": "V6-EVD-21",
-      "text": "How much do you and {partner} feel like roommates instead of partners lately?",
+      "text": "How much do you and {partner} feel like partners, not roommates, lately?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -6246,7 +6246,7 @@
     },
     {
       "id": "V6-EVD-23",
-      "text": "How often does everyday life crowd out real connection between you and {partner}?",
+      "text": "How well does real connection with {partner} survive the busyness of everyday life?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -6274,7 +6274,7 @@
     },
     {
       "id": "V6-EVD-24",
-      "text": "How trapped do you ever feel by the routines you share with {partner}?",
+      "text": "How good do the routines you share with {partner} feel lately?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -6358,7 +6358,7 @@
     },
     {
       "id": "V6-CON-02",
-      "text": "How safe does it feel to tell {partner} that actually hurt?",
+      "text": "How safe does it feel to tell {partner} 'that actually hurt'?",
       "hint": null,
       "type": "conflict_repair",
       "category": "conflict_repair",
@@ -6946,7 +6946,7 @@
     },
     {
       "id": "V6-CON-23",
-      "text": "How much has past hurt between you and {partner} made repair harder or easier now?",
+      "text": "How well have you and {partner} learned to repair since your hardest hurt?",
       "hint": null,
       "type": "conflict_repair",
       "category": "conflict_repair",
@@ -8570,7 +8570,7 @@
     },
     {
       "id": "V7-MON-06",
-      "text": "When {partner} spends on something you would not, how long does the feeling last?",
+      "text": "When {partner} spends on something you would not, how easily do you let it go?",
       "hint": null,
       "type": "money",
       "category": "money",
@@ -8738,7 +8738,7 @@
     },
     {
       "id": "V7-MON-12",
-      "text": "How much does the way {partner} handles money remind you of someone from your childhood?",
+      "text": "How well do you and {partner} understand where your money habits came from?",
       "hint": null,
       "type": "money",
       "category": "money",
@@ -9158,7 +9158,7 @@
     },
     {
       "id": "V7-EVD-12",
-      "text": "How much of your exhaustion with {partner} is the tasks, and how much is not being seen doing them?",
+      "text": "How supported do you feel by {partner} when daily tasks wear you out?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -9214,7 +9214,7 @@
     },
     {
       "id": "V7-EVD-14",
-      "text": "How much do you worry that the daily grind is slowly replacing the version of you that {partner} fell for?",
+      "text": "How much of the person {partner} fell for still shows up on ordinary days?",
       "hint": null,
       "type": "everyday_life",
       "category": "everyday_life",
@@ -9578,7 +9578,7 @@
     },
     {
       "id": "V7-COM-12",
-      "text": "How much do you edit yourself around {partner} compared to the first year you were together?",
+      "text": "How freely can you be yourself around {partner}, without editing what you say?",
       "hint": null,
       "type": "communication",
       "category": "communication",

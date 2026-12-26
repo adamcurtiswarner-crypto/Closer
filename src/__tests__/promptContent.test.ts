@@ -15,6 +15,9 @@ const seedV4 = require('../../data/seed-prompts-v4.json') as {
 const seedV5 = require('../../data/seed-prompts-v5.json') as {
   prompts: Array<{ id: string; text: string; hint: string | null }>;
 };
+const seedV6 = require('../../data/seed-prompts-v6.json') as {
+  prompts: Array<{ id: string; text: string; hint: string | null }>;
+};
 const followUpTemplates = require('../../data/follow-up-templates-v1.json') as Array<{
   id: string;
   text: string;
@@ -30,7 +33,7 @@ interface TextField {
 
 function collectFields(): TextField[] {
   const fields: TextField[] = [];
-  for (const prompt of [...seedV4.prompts, ...seedV5.prompts]) {
+  for (const prompt of [...seedV4.prompts, ...seedV5.prompts, ...seedV6.prompts]) {
     fields.push({ id: prompt.id, field: 'text', value: prompt.text });
     if (typeof prompt.hint === 'string' && prompt.hint.length > 0) {
       fields.push({ id: prompt.id, field: 'hint', value: prompt.hint });
@@ -108,5 +111,43 @@ describe('seed content personalization QA', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Scoring direction. The slider runs Struggling → Thriving and the follow-up
+// engine treats a high score as good news (both ≥9 → a celebratory deepener),
+// so "How much resentment is building…" would congratulate a couple on it.
+// ---------------------------------------------------------------------------
+
+describe('scored prompts read high = good', () => {
+  const scored = [...seedV5.prompts, ...seedV6.prompts];
+
+  const BACKWARDS: RegExp[] = [
+    /^how (worried|afraid|trapped|anxious|lonely|resentful|tired|exhausted|stressed)\b/i,
+    /^how (much|often)\b.*\b(resentment is|worry|miss the|given up|edit yourself|exhaustion)\b/i,
+    /^how (much|often)\b.*\broommates instead\b/i,
+    /\bcrowds? out\b/i,
+    /\bhow long does the feeling last\b/i,
+  ];
+
+  // Two questions in one, or a question with no better/worse end.
+  const UNSCORABLE: RegExp[] = [
+    /\band how much\b/i,
+    /\bharder or easier\b/i,
+    /\bchanged over time\b/i,
+    /\bremind you of\b/i,
+    /\btogether versus consume\b/i,
+  ];
+
+  const offenders = (patterns: RegExp[]): string[] =>
+    scored.filter((p) => patterns.some((re) => re.test(p.text))).map((p) => `${p.id}: ${p.text}`);
+
+  it('no question where a high score means something is wrong', () => {
+    expect(offenders(BACKWARDS)).toEqual([]);
+  });
+
+  it('no question that cannot be answered on a 1-10 scale', () => {
+    expect(offenders(UNSCORABLE)).toEqual([]);
   });
 });

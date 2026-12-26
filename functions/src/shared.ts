@@ -11,7 +11,13 @@ export const APP_NAME = 'Stoke';
 // CONSTANTS
 // ============================================
 
-// Tone weight multipliers per prompt type (legacy fallback)
+// Weight multipliers per prompt category, read by the daily picker
+// (promptSelection.ts). Each map carries the legacy type ids AND their v1
+// category equivalents: the live bank uses v1 names only, and while these maps
+// held legacy names alone every weight silently resolved to 1.
+// Where two legacy types share a v1 home, the more cautious weight wins.
+
+// Tone calibration (used until a couple has a pulse tier)
 export const TONE_WEIGHTS: Record<string, Record<string, number>> = {
   solid: {}, // No weighting changes
   distant: {
@@ -19,24 +25,34 @@ export const TONE_WEIGHTS: Record<string, Record<string, number>> = {
     appreciation_expression: 2,
     conflict_navigation: 0.5,
     repair_attempt: 0.5,
+    affection: 2,
+    appreciation_trust: 2,
+    conflict_repair: 0.5,
   },
   struggling: {
     repair_attempt: 2,
     conflict_navigation: 2,
     bid_for_connection: 1.5,
     dream_exploration: 0.5,
+    conflict_repair: 2,
+    affection: 1.5,
+    future_dreams: 0.5,
   },
 };
 
-// Pulse-based weight multipliers per prompt type
+// Relationship pulse tier
 export const PULSE_WEIGHTS: Record<string, Record<string, number>> = {
   thriving: {
     dream_exploration: 1.5,
     growth_challenge: 1.5,
+    future_dreams: 1.5,
+    growth_independence: 1.5,
   },
   steady: {
     appreciation_expression: 1.5,
     bid_for_connection: 1.5,
+    appreciation_trust: 1.5,
+    affection: 1.5,
   },
   cooling: {
     appreciation_expression: 2,
@@ -45,6 +61,10 @@ export const PULSE_WEIGHTS: Record<string, Record<string, number>> = {
     nostalgic_reflection: 1.5,
     conflict_navigation: 0.3,
     repair_attempt: 0.5,
+    appreciation_trust: 2,
+    affection: 2,
+    fun_play: 2,
+    conflict_repair: 0.3,
   },
   needs_attention: {
     appreciation_expression: 2.5,
@@ -55,6 +75,12 @@ export const PULSE_WEIGHTS: Record<string, Record<string, number>> = {
     repair_attempt: 0.3,
     dream_exploration: 0.5,
     growth_challenge: 0.3,
+    appreciation_trust: 2.5,
+    fun_play: 2.5,
+    affection: 2,
+    conflict_repair: 0.1,
+    future_dreams: 0.5,
+    growth_independence: 0.3,
   },
 };
 

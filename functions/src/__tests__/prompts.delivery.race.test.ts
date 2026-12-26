@@ -331,6 +331,41 @@ describe('deliverPromptToCouple — a couple that is not active', () => {
 // The prod race: two concurrent deliveries at pairing
 // ---------------------------------------------------------------------------
 
+describe('deliverPromptToCouple — uses the picker', () => {
+  // Steer every draw to the first candidate, so a pass is never luck.
+  beforeEach(() => jest.spyOn(Math, 'random').mockReturnValue(0));
+  afterEach(() => jest.restoreAllMocks());
+
+  const addPrompt = (id: string, category: string, emotional_depth: string) =>
+    store.docs.set(`prompts/${id}`, {
+      status: 'active', response_format: 'scale', text: id, hint: null,
+      type: category, category, emotional_depth, requires_conversation: false,
+    });
+
+  it('serves the unseen question, reading history older than 30 days', async () => {
+    store.docs.set('prompt_assignments/long-ago', {
+      couple_id: COUPLE_ID, prompt_id: 'prompt-1', prompt_type: 'connection',
+      category: 'connection', source: 'daily', status: 'completed',
+      response_count: 2, assigned_date: '2020-01-01',
+    });
+    addPrompt('never-seen', 'friends', 'medium');
+    await deliverPromptToCouple(COUPLE_ID, TZ);
+    expect(store.docs.get(EXPECTED_DOC_PATH)!.prompt_id).toBe('never-seen');
+  });
+
+  it("opens a new couple with the first starter, not another couple's history", async () => {
+    // Equally light decoys come first: only the starter rule can pass this.
+    for (let i = 0; i < 5; i++) addPrompt(`decoy-${i}`, 'fun_play', 'surface');
+    addPrompt('V6-FUN-05', 'fun_play', 'surface');
+    store.docs.set('prompt_assignments/other', {
+      couple_id: 'someone-else', prompt_id: 'V6-FUN-05', source: 'daily',
+      status: 'completed', assigned_date: '2020-01-01',
+    });
+    await deliverPromptToCouple(COUPLE_ID, TZ);
+    expect(store.docs.get(EXPECTED_DOC_PATH)!.prompt_id).toBe('V6-FUN-05');
+  });
+});
+
 describe('deliverPromptToCouple — concurrent double-delivery race (P0)', () => {
   it('two concurrent calls create exactly ONE daily assignment, at the deterministic id', async () => {
     // Both calls pass the check-then-add window query (both read an empty

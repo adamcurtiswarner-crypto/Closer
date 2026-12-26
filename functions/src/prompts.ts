@@ -18,6 +18,7 @@ import {
   runScheduled,
 } from './shared';
 import { activateDueFollowUp } from './followUps';
+import { SelectablePrompt, buildServedHistory, pickDailyPrompt } from './promptSelection';
 
 // ============================================
 // PURE: Prompt Eligibility & Fallback (unit tested directly)
@@ -135,37 +136,34 @@ async function selectPromptForCouple(coupleId: string, timezone?: string): Promi
   const zonedNow = toZonedTime(now, timezone || 'America/Los_Angeles');
   const currentDayOfWeek = getDay(zonedNow);
 
-  // Get recent prompts (last 30 days)
-  const thirtyDaysAgo = format(subDays(now, 30), 'yyyy-MM-dd');
-  const recentAssignments = await db
+  const today = format(zonedNow, 'yyyy-MM-dd');
+
+  // The couple's whole assignment history: the picker prefers questions they
+  // have never had, which a 30-day window cannot tell it.
+  const historySnapshot = await db
     .collection('prompt_assignments')
     .where('couple_id', '==', coupleId)
-    .where('assigned_date', '>=', thirtyDaysAgo)
     .get();
+  const assignments = historySnapshot.docs.map((doc) => doc.data());
 
-  const recentPromptIds: string[] = [];
+  const thirtyDaysAgo = format(subDays(zonedNow, 30), 'yyyy-MM-dd');
+  const recentPromptIds: string[] = assignments
+    .filter((a) => a.assigned_date >= thirtyDaysAgo)
+    .map((a) => a.prompt_id);
+
   // prompt_id → most recent assigned_date, for the least-recently-used fallback
   const lastAssignedByPromptId = new Map<string, string>();
-  for (const doc of recentAssignments.docs) {
-    const { prompt_id: promptId, assigned_date: assignedDate } = doc.data();
-    recentPromptIds.push(promptId);
+  for (const { prompt_id: promptId, assigned_date: assignedDate } of assignments) {
     const prev = lastAssignedByPromptId.get(promptId);
     if (!prev || assignedDate > prev) {
       lastAssignedByPromptId.set(promptId, assignedDate);
     }
   }
 
-  // Get this week's assignments for max_per_week filtering
+  // This week's assignment count per type, for max_per_week filtering
   const weekStartDate = format(startOfWeek(zonedNow, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-  const thisWeekAssignments = await db
-    .collection('prompt_assignments')
-    .where('couple_id', '==', coupleId)
-    .where('assigned_date', '>=', weekStartDate)
-    .get();
-
   const weeklyTypeCounts: Record<string, number> = {};
-  for (const doc of thisWeekAssignments.docs) {
-    const type = doc.data().prompt_type;
+  for (const { prompt_type: type } of assignments.filter((a) => a.assigned_date >= weekStartDate)) {
     weeklyTypeCounts[type] = (weeklyTypeCounts[type] || 0) + 1;
   }
 
@@ -220,7 +218,7 @@ async function selectPromptForCouple(coupleId: string, timezone?: string): Promi
     return selectFallbackPrompt(
       weekEligible.length > 0 ? weekEligible : pool,
       lastAssignedByPromptId,
-      format(zonedNow, 'yyyy-MM-dd')
+      today
     );
   }
 
@@ -244,19 +242,15 @@ async function selectPromptForCouple(coupleId: string, timezone?: string): Promi
     promptWeights = TONE_WEIGHTS[effectiveTone] || {};
   }
 
-  // Weighted random selection based on pulse tier or tone
-  const weights = eligiblePrompts.map((p: admin.firestore.DocumentData) => promptWeights[p.type] || 1);
-  const totalWeight = weights.reduce((sum: number, w: number) => sum + w, 0);
-  let random = Math.random() * totalWeight;
-
-  for (let i = 0; i < eligiblePrompts.length; i++) {
-    random -= weights[i];
-    if (random <= 0) {
-      return eligiblePrompts[i];
-    }
-  }
-
-  return eligiblePrompts[eligiblePrompts.length - 1];
+  const promptsById = new Map<string, SelectablePrompt>(
+    promptsSnapshot.docs.map((doc) => [doc.id, { ...doc.data(), id: doc.id }])
+  );
+  return pickDailyPrompt({
+    eligible: eligiblePrompts,
+    history: buildServedHistory(assignments, promptsById, today),
+    today,
+    weights: promptWeights,
+  });
 }
 
 // ============================================
