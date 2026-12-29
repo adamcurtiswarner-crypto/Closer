@@ -6,6 +6,51 @@ import { db, enforceRateLimit, getWeekId, logEvent, reportError } from './shared
 // A-Z/2-9 range so validation never drifts from generation.
 const INVITE_CODE_REGEX = /^[A-Z0-9]{6}$/;
 
+type TimestampLike = {
+  toDate?: () => Date;
+  toMillis?: () => number;
+};
+
+interface CarryCandidate {
+  userId: string;
+  expiresAt: unknown;
+  expiresAtMs: number | null;
+}
+
+function timestampMillis(value: unknown): number | null {
+  if (value == null || typeof value !== 'object') return null;
+  const ts = value as TimestampLike;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+  return null;
+}
+
+/**
+ * Matches the client check in useSubscription.isSubscriptionDocActive:
+ * status 'active' and a missing or still-future expiry.
+ */
+function isActiveSubscriptionDoc(
+  data: Record<string, unknown> | undefined,
+  now: Date
+): boolean {
+  if (!data || data.status !== 'active') return false;
+  if (data.expires_at == null) return true;
+  const expiresAtMs = timestampMillis(data.expires_at);
+  if (expiresAtMs == null) return true;
+  return expiresAtMs > now.getTime();
+}
+
+function pickLaterEntitlement(
+  candidates: CarryCandidate[]
+): CarryCandidate | null {
+  if (candidates.length === 0) return null;
+  return candidates.reduce((best, current) => {
+    const bestMs = best.expiresAtMs ?? Number.POSITIVE_INFINITY;
+    const currentMs = current.expiresAtMs ?? Number.POSITIVE_INFINITY;
+    return currentMs > bestMs ? current : best;
+  });
+}
+
 // ============================================
 // CUSTOM CLAIM: coupleId
 // ============================================
@@ -120,6 +165,38 @@ export const acceptInvite = functions.https.onCall(async (data, context) => {
       throw new functions.https.HttpsError('failed-precondition', 'Invalid invite code');
     }
 
+    // Pre-pairing purchases land on /subscriptions/{uid} with couple_id null.
+    // Read both partners here so the join can attach a live entitlement.
+    const inviterId: string = inviteData.inviter_id;
+    const inviterSubRef = db.collection('subscriptions').doc(inviterId);
+    const acceptorSubRef = db.collection('subscriptions').doc(userId);
+    const inviterSubSnap = await transaction.get(inviterSubRef);
+    const acceptorSubSnap = await transaction.get(acceptorSubRef);
+
+    const now = new Date();
+    const carryCandidates: CarryCandidate[] = [];
+    const attachSubRefs: FirebaseFirestore.DocumentReference[] = [];
+
+    const considerSubscription = (
+      partnerId: string,
+      snap: FirebaseFirestore.DocumentSnapshot,
+      ref: FirebaseFirestore.DocumentReference
+    ): void => {
+      if (!snap.exists) return;
+      const data = snap.data() as Record<string, unknown> | undefined;
+      if (!isActiveSubscriptionDoc(data, now)) return;
+      carryCandidates.push({
+        userId: partnerId,
+        expiresAt: data?.expires_at ?? null,
+        expiresAtMs: timestampMillis(data?.expires_at),
+      });
+      attachSubRefs.push(ref);
+    };
+
+    considerSubscription(inviterId, inviterSubSnap, inviterSubRef);
+    considerSubscription(userId, acceptorSubSnap, acceptorSubRef);
+
+    const carry = pickLaterEntitlement(carryCandidates);
     const memberIds: string[] = [...coupleData.member_ids, userId];
 
     transaction.update(inviteRef, {
@@ -128,14 +205,36 @@ export const acceptInvite = functions.https.onCall(async (data, context) => {
       accepted_by: userId,
     });
 
-    transaction.update(coupleRef, {
+    const coupleUpdate: Record<string, unknown> = {
       member_ids: memberIds,
       member_emails: [...(coupleData.member_emails || []), userData.email || null],
       status: 'active',
       linked_at: admin.firestore.FieldValue.serverTimestamp(),
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
       cohort_week: getWeekId(new Date()),
-    });
+    };
+
+    if (carry) {
+      const existingMs = timestampMillis(coupleData.premium_until);
+      const existingActive = existingMs != null && existingMs > now.getTime();
+      const carryIsLater =
+        !existingActive ||
+        (carry.expiresAtMs != null &&
+          (existingMs == null || carry.expiresAtMs > existingMs));
+      if (carryIsLater) {
+        coupleUpdate.premium_until = carry.expiresAt;
+        coupleUpdate.premium_source = carry.userId;
+      }
+    }
+
+    transaction.update(coupleRef, coupleUpdate);
+
+    for (const subRef of attachSubRefs) {
+      transaction.update(subRef, {
+        couple_id: coupleId,
+        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    }
 
     transaction.update(userRef, {
       couple_id: coupleId,

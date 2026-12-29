@@ -398,4 +398,91 @@ describe('acceptInvite', () => {
     expect(shared.reportError).toHaveBeenCalled();
     expect(store.docs.get(`couples/${COUPLE_ID}`)!.status).toBe('active');
   });
+
+  describe('subscription carryover onto the couple', () => {
+    const premiumUntil = asTimestamp(futureDate);
+
+    function seedActiveSubscription(userId: string, expiresAt = premiumUntil): void {
+      store.docs.set(`subscriptions/${userId}`, {
+        user_id: userId,
+        couple_id: null,
+        status: 'active',
+        plan: 'premium',
+        expires_at: expiresAt,
+      });
+    }
+
+    it('copies the inviter pre-pairing entitlement onto the couple', async () => {
+      seedHappyPath();
+      seedActiveSubscription(INVITER);
+
+      await callAs(ACCEPTOR, CODE);
+
+      const couple = store.docs.get(`couples/${COUPLE_ID}`)!;
+      expect(couple.status).toBe('active');
+      expect(couple.premium_until).toBe(premiumUntil);
+      expect(couple.premium_source).toBe(INVITER);
+      expect(store.docs.get(`subscriptions/${INVITER}`)!.couple_id).toBe(COUPLE_ID);
+    });
+
+    it('copies the acceptor pre-pairing entitlement onto the couple', async () => {
+      seedHappyPath();
+      seedActiveSubscription(ACCEPTOR);
+
+      await callAs(ACCEPTOR, CODE);
+
+      const couple = store.docs.get(`couples/${COUPLE_ID}`)!;
+      expect(couple.status).toBe('active');
+      expect(couple.premium_until).toBe(premiumUntil);
+      expect(couple.premium_source).toBe(ACCEPTOR);
+      expect(store.docs.get(`subscriptions/${ACCEPTOR}`)!.couple_id).toBe(COUPLE_ID);
+    });
+
+    it('does not carry an expired entitlement onto the couple', async () => {
+      seedHappyPath();
+      store.docs.set(`subscriptions/${INVITER}`, {
+        user_id: INVITER,
+        couple_id: null,
+        status: 'active',
+        plan: 'premium',
+        expires_at: asTimestamp(pastDate),
+      });
+
+      await callAs(ACCEPTOR, CODE);
+
+      const couple = store.docs.get(`couples/${COUPLE_ID}`)!;
+      expect(couple.status).toBe('active');
+      expect(couple.premium_until).toBeUndefined();
+      expect(couple.premium_source).toBeUndefined();
+      expect(store.docs.get(`subscriptions/${INVITER}`)!.couple_id).toBeNull();
+    });
+
+    it('leaves the couple unpaid when neither partner has a subscription', async () => {
+      seedHappyPath();
+
+      await callAs(ACCEPTOR, CODE);
+
+      const couple = store.docs.get(`couples/${COUPLE_ID}`)!;
+      expect(couple.status).toBe('active');
+      expect(couple.premium_until).toBeUndefined();
+      expect(couple.premium_source).toBeUndefined();
+    });
+
+    it('does not downgrade a couple that is already premium', async () => {
+      seedHappyPath();
+      const laterUntil = asTimestamp(new Date(futureDate.getTime() + 30 * 24 * 60 * 60 * 1000));
+      store.docs.set(`couples/${COUPLE_ID}`, {
+        ...store.docs.get(`couples/${COUPLE_ID}`)!,
+        premium_until: laterUntil,
+        premium_source: INVITER,
+      });
+      seedActiveSubscription(ACCEPTOR, premiumUntil);
+
+      await callAs(ACCEPTOR, CODE);
+
+      const couple = store.docs.get(`couples/${COUPLE_ID}`)!;
+      expect(couple.premium_until).toBe(laterUntil);
+      expect(couple.premium_source).toBe(INVITER);
+    });
+  });
 });
