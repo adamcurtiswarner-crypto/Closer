@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 
 // ─── Mocks ───
 
@@ -406,6 +406,54 @@ describe('ExploreScreen states', () => {
       expect(queryByTestId('paywall')).toBeNull();
       expect(mockStartExplore).toHaveBeenCalledWith(PROMPT);
       expect(await findByText(`${PROMPT.text}`)).toBeTruthy();
+    });
+  });
+
+  describe('scored explore questions', () => {
+    const SCALE_PROMPT = {
+      ...PROMPT,
+      id: 'V6-FUN-05',
+      text: 'How well do you know what makes your partner laugh right now?',
+      type: 'fun_play',
+      responseFormat: 'scale' as const,
+      scaleConfig: {
+        min: 1,
+        max: 10,
+        lowThreshold: 4,
+        highThreshold: 9,
+        divergenceGap: 4,
+        minLabel: 'Not well',
+        maxLabel: 'Very well',
+      },
+    };
+
+    it('renders the 1-10 scale instead of a free-text-only editor', async () => {
+      mockSubscription.mockReturnValue({ isPremium: true, isLoading: false });
+      mockStartExplore.mockResolvedValue({ assignmentId: 'assign-scale', reused: false });
+      mockSubmitResponse.mockResolvedValue({ safetyMatch: false });
+      setQueries({
+        prompts: { data: [SCALE_PROMPT], isLoading: false, isError: false, refetch: jest.fn() },
+      });
+      const { getByText, getByTestId, findByText, queryByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('Respond'));
+
+      expect(await findByText('Not well')).toBeTruthy();
+      expect(getByText('Very well')).toBeTruthy();
+      expect(getByText('Choose a number first')).toBeTruthy();
+      expect(queryByText(/more characters/)).toBeNull();
+
+      fireEvent.press(getByTestId('scale-dot-7'));
+      fireEvent.press(getByText('Share'));
+
+      await waitFor(() => {
+        expect(mockSubmitResponse).toHaveBeenCalledWith(
+          expect.objectContaining({
+            assignmentId: 'assign-scale',
+            responseScore: 7,
+          })
+        );
+      });
     });
   });
 

@@ -52,6 +52,7 @@ import { Icon } from '@/components/Icon';
 import { CompletionMoment } from '@/components/CompletionMoment';
 import { Paywall } from '@/components/Paywall';
 import { ToneShapes } from '@/components/ToneShapes';
+import { ScaleSlider } from '@/components/ScaleSlider';
 import { QueryError } from '@/components/QueryError';
 import { Skeleton } from '@/components/Skeleton';
 import { SafetyResources } from '@/components/SafetyResources';
@@ -59,6 +60,7 @@ import { ExploreRevisit } from '@/components/ExploreRevisit';
 import { logEvent } from '@/services/analytics';
 import { useTranslation } from 'react-i18next';
 import { colors, radius, shadow, spacing, typography } from '@/config/theme';
+import { DEFAULT_SCALE_CONFIG } from '@/utils/scale';
 
 type ScreenMode = 'browse' | 'responding';
 
@@ -96,6 +98,7 @@ export default function ExploreScreen() {
   const [activePrompt, setActivePrompt] = useState<ExplorePrompt | null>(null);
   const [activeAssignmentId, setActiveAssignmentId] = useState<string | null>(null);
   const [responseText, setResponseText] = useState('');
+  const [scaleValue, setScaleValue] = useState<number | null>(null);
   // Sealed-waiting re-read of MY OWN answer (partial assignments only) —
   // completed assignments open the reveal sheet instead.
   const [viewingAssignmentId, setViewingAssignmentId] = useState<string | null>(null);
@@ -209,19 +212,24 @@ export default function ExploreScreen() {
       target.firstResponderId != null &&
       target.firstResponderId !== user.id;
     if (partnerAsked) {
-      setActivePrompt({
-        id: target.promptId,
-        text: target.promptText,
-        hint: target.promptHint,
-        type: target.category,
-        emotionalDepth: '',
-      });
+      const listed = prompts?.find((prompt) => prompt.id === target.promptId);
+      setActivePrompt(
+        listed ?? {
+          id: target.promptId,
+          text: target.promptText,
+          hint: target.promptHint,
+          type: target.category,
+          emotionalDepth: '',
+          responseFormat: target.responseFormat,
+          scaleConfig: target.scaleConfig,
+        }
+      );
       setActiveAssignmentId(target.id);
       setMode('responding');
     } else if (target.status === 'completed') {
       setRevealAssignmentId(target.id);
     }
-  }, [paramAssignmentId, paramPromptId, assignments, user?.id]);
+  }, [paramAssignmentId, paramPromptId, assignments, user?.id, prompts]);
 
   async function handleStartPrompt(prompt: ExplorePrompt) {
     // No couple linked — keep the user on the screen with a quiet inline
@@ -255,6 +263,7 @@ export default function ExploreScreen() {
       setLinkNoticePromptId(null);
       setActivePrompt(prompt);
       setActiveAssignmentId(result.assignmentId);
+      setScaleValue(null);
       setMode('responding');
     } catch (error: unknown) {
       if (error instanceof NoCoupleLinkedError) {
@@ -266,18 +275,22 @@ export default function ExploreScreen() {
   }
 
   async function handleSubmit() {
-    if (!activeAssignmentId || responseText.length < 10) return;
+    if (!activeAssignmentId || !activePrompt) return;
+    const isScale = activePrompt.responseFormat === 'scale';
+    if (isScale ? scaleValue == null : responseText.length < 10) return;
     hapticNotification(NotificationFeedbackType.Success);
     Keyboard.dismiss();
     try {
       const result = await submitResponse.mutateAsync({
         assignmentId: activeAssignmentId,
-        responseText,
+        responseText: isScale ? responseText.trim() : responseText,
+        ...(isScale && scaleValue != null ? { responseScore: scaleValue } : {}),
       });
       setMode('browse');
       setActivePrompt(null);
       setActiveAssignmentId(null);
       setResponseText('');
+      setScaleValue(null);
       if (result.safetyMatch) setShowSafetyResources(true);
     } catch {
       Alert.alert(t('explore.saveErrorTitle'), t('explore.saveErrorBody'));
@@ -323,25 +336,47 @@ export default function ExploreScreen() {
                 <Text style={styles.heroHint}>{personalize(activePrompt.hint)}</Text>
               )}
 
+              {activePrompt.responseFormat === 'scale' ? (
+                <Animated.View entering={FadeInUp.duration(400).delay(80)} style={styles.heroScale}>
+                  <ScaleSlider
+                    value={scaleValue}
+                    onChange={setScaleValue}
+                    minLabel={(activePrompt.scaleConfig ?? DEFAULT_SCALE_CONFIG).minLabel}
+                    maxLabel={(activePrompt.scaleConfig ?? DEFAULT_SCALE_CONFIG).maxLabel}
+                    min={(activePrompt.scaleConfig ?? DEFAULT_SCALE_CONFIG).min}
+                    max={(activePrompt.scaleConfig ?? DEFAULT_SCALE_CONFIG).max}
+                    tone="dark"
+                  />
+                </Animated.View>
+              ) : null}
+
               <Animated.View entering={FadeInUp.duration(400).delay(100)}>
                 <TextInput
                   style={styles.heroInput}
-                  placeholder={t('explore.placeholder')}
+                  placeholder={
+                    activePrompt.responseFormat === 'scale'
+                      ? t('today.scaleNotePlaceholder')
+                      : t('explore.placeholder')
+                  }
                   placeholderTextColor={colors.onDark.muted}
                   multiline
                   textAlignVertical="top"
                   value={responseText}
                   onChangeText={setResponseText}
-                  autoFocus
+                  autoFocus={activePrompt.responseFormat !== 'scale'}
                 />
               </Animated.View>
             </Animated.View>
 
             <View style={styles.respondingFooter}>
               <Text style={styles.charHint}>
-                {responseText.length < 10
-                  ? t('explore.moreCharacters', { count: 10 - responseText.length })
-                  : t('explore.readyToShare')}
+                {activePrompt.responseFormat === 'scale'
+                  ? scaleValue != null
+                    ? t('explore.readyToShare')
+                    : t('today.chooseNumber')
+                  : responseText.length < 10
+                    ? t('explore.moreCharacters', { count: 10 - responseText.length })
+                    : t('explore.readyToShare')}
               </Text>
 
               <View style={styles.buttonRow}>
@@ -350,6 +385,7 @@ export default function ExploreScreen() {
                   onPress={() => {
                     setMode('browse');
                     setResponseText('');
+                    setScaleValue(null);
                   }}
                 >
                   <Text style={styles.cancelText} maxFontSizeMultiplier={1.4}>{t('explore.back')}</Text>
@@ -358,7 +394,10 @@ export default function ExploreScreen() {
                   <TouchableOpacity
                     style={[
                       styles.submitButton,
-                      (responseText.length < 10 || submitResponse.isPending) &&
+                      ((activePrompt.responseFormat === 'scale'
+                        ? scaleValue == null
+                        : responseText.length < 10) ||
+                        submitResponse.isPending) &&
                         styles.disabled,
                     ]}
                     onPress={handleSubmit}
@@ -371,7 +410,11 @@ export default function ExploreScreen() {
                         stiffness: 200,
                       });
                     }}
-                    disabled={responseText.length < 10 || submitResponse.isPending}
+                    disabled={
+                      (activePrompt.responseFormat === 'scale'
+                        ? scaleValue == null
+                        : responseText.length < 10) || submitResponse.isPending
+                    }
                     activeOpacity={0.8}
                   >
                     <Text style={styles.submitText} maxFontSizeMultiplier={1.4}>
@@ -1009,6 +1052,9 @@ const styles = StyleSheet.create({
     color: colors.onDark.muted,
     fontStyle: 'italic',
     marginTop: spacing.sm,
+  },
+  heroScale: {
+    marginTop: spacing.md,
   },
   heroInput: {
     marginTop: spacing.md,

@@ -24,7 +24,7 @@ import { todayLocalISO, localDateWindow } from '@utils/localDate';
 import { useAuth } from './useAuth';
 import { logEvent } from '@/services/analytics';
 import { uploadResponsePhoto } from '@/services/imageUpload';
-import { DEFAULT_SCALE_CONFIG, isValidScore } from '@/utils/scale';
+import { isValidScore, mapScaleConfig } from '@/utils/scale';
 import { DAILY_PROMPT_TIME } from '@/config/promptTime';
 import { containsCrisisLanguage } from '@/utils/safetyLexicon';
 import type {
@@ -33,6 +33,8 @@ import type {
   ScaleConfig,
   FollowUpAssignmentInfo,
 } from '@/types';
+
+export { mapScaleConfig };
 
 // Security note (audited 2026-11-06): the offline queue stores response text
 // in plaintext AsyncStorage. SecureStore is not viable (2048-byte limit).
@@ -80,19 +82,6 @@ export interface PromptResponse {
 }
 
 // ─── Read-boundary mapping (Firestore snake_case → app camelCase) ───
-
-export function mapScaleConfig(raw: Record<string, any> | null | undefined): ScaleConfig | null {
-  if (!raw) return null;
-  return {
-    min: typeof raw.min === 'number' ? raw.min : DEFAULT_SCALE_CONFIG.min,
-    max: typeof raw.max === 'number' ? raw.max : DEFAULT_SCALE_CONFIG.max,
-    lowThreshold: typeof raw.low_threshold === 'number' ? raw.low_threshold : DEFAULT_SCALE_CONFIG.lowThreshold,
-    highThreshold: typeof raw.high_threshold === 'number' ? raw.high_threshold : DEFAULT_SCALE_CONFIG.highThreshold,
-    divergenceGap: typeof raw.divergence_gap === 'number' ? raw.divergence_gap : DEFAULT_SCALE_CONFIG.divergenceGap,
-    minLabel: raw.min_label || DEFAULT_SCALE_CONFIG.minLabel,
-    maxLabel: raw.max_label || DEFAULT_SCALE_CONFIG.maxLabel,
-  };
-}
 
 export function mapFollowUpInfo(raw: Record<string, any> | null | undefined): FollowUpAssignmentInfo | null {
   if (!raw || !raw.branch) return null;

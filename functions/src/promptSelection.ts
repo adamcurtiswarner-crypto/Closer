@@ -12,7 +12,7 @@ import { format, parseISO, subDays } from 'date-fns';
 /**
  * A new couple's first seven questions, in order. Light, answerable without
  * history, and never money, family or conflict: the first week builds the
- * habit. Ids refer to app/data/seed-prompts-v5.json and v6.json.
+ * habit. Ids refer to data/seed-prompts-v5.json and v6.json.
  */
 export const STARTER_PROMPT_IDS: readonly string[] = [
   'V6-FUN-05', // what makes your partner laugh right now

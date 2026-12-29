@@ -13,10 +13,20 @@ const seedV4 = require('../../data/seed-prompts-v4.json') as {
   prompts: Array<{ id: string; text: string; hint: string | null }>;
 };
 const seedV5 = require('../../data/seed-prompts-v5.json') as {
-  prompts: Array<{ id: string; text: string; hint: string | null }>;
+  prompts: Array<{
+    id: string;
+    text: string;
+    hint: string | null;
+    scale_config?: { min_label?: string; max_label?: string };
+  }>;
 };
 const seedV6 = require('../../data/seed-prompts-v6.json') as {
-  prompts: Array<{ id: string; text: string; hint: string | null }>;
+  prompts: Array<{
+    id: string;
+    text: string;
+    hint: string | null;
+    scale_config?: { min_label?: string; max_label?: string };
+  }>;
 };
 const followUpTemplates = require('../../data/follow-up-templates-v1.json') as Array<{
   id: string;
@@ -150,4 +160,35 @@ describe('scored prompts read high = good', () => {
   it('no question that cannot be answered on a 1-10 scale', () => {
     expect(offenders(UNSCORABLE)).toEqual([]);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Starter scale labels. The first-week questions keep the 1-10 scale; only
+// the end labels change so the slider matches the question being asked.
+// ---------------------------------------------------------------------------
+
+describe('starter prompt scale labels', () => {
+  const STARTER_LABELS: Record<string, { min: string; max: string }> = {
+    'V6-FUN-05': { min: 'Not well', max: 'Very well' },
+    'V5-AFF-02': { min: 'Not warm', max: 'Very warm' },
+    'V6-FUT-02': { min: 'Rarely', max: 'Almost always' },
+    'V6-APT-02': { min: 'Rarely', max: 'Almost always' },
+    'V6-EVD-02': { min: 'Rarely', max: 'Almost always' },
+    'V6-FUN-12': { min: 'Not much', max: 'A lot' },
+    'V6-INT-04': { min: 'Rarely', max: 'Almost always' },
+  };
+
+  const byId = new Map(
+    [...seedV5.prompts, ...seedV6.prompts].map((prompt) => [prompt.id, prompt])
+  );
+
+  it.each(Object.entries(STARTER_LABELS))(
+    '%s uses the starter end labels',
+    (id, labels) => {
+      const prompt = byId.get(id);
+      expect(prompt).toBeDefined();
+      expect(prompt?.scale_config?.min_label).toBe(labels.min);
+      expect(prompt?.scale_config?.max_label).toBe(labels.max);
+    }
+  );
 });
