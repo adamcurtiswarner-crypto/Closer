@@ -17,6 +17,8 @@ import { toV1Category } from '@/config/promptCategories';
 import { logger } from '@/utils/logger';
 import { useAuth } from './useAuth';
 import { logEvent } from '@/services/analytics';
+import { DEFAULT_SCALE_CONFIG, mapScaleConfig } from '@/utils/scale';
+import type { ResponseFormat, ScaleConfig } from '@/types';
 
 export interface ExplorePrompt {
   id: string;
@@ -26,6 +28,8 @@ export interface ExplorePrompt {
   emotionalDepth: string;
   intensity?: string | null;
   exploreCollection?: string | null;
+  responseFormat: ResponseFormat;
+  scaleConfig: ScaleConfig | null;
 }
 
 /**
@@ -42,6 +46,8 @@ export interface ExploreAssignment {
   firstResponderId: string | null;
   responseCount: number;
   createdAt: Date | null;
+  responseFormat: ResponseFormat;
+  scaleConfig: ScaleConfig | null;
 }
 
 export interface ExploreResponse {
@@ -90,6 +96,49 @@ export function mapExploreAssignment(
     firstResponderId: data.first_responder_id ?? null,
     responseCount: typeof data.response_count === 'number' ? data.response_count : 0,
     createdAt: toDate(data.created_at),
+    responseFormat: data.response_format === 'scale' ? 'scale' : 'text',
+    scaleConfig: data.response_format === 'scale' ? mapScaleConfig(data.scale_config) : null,
+  };
+}
+
+export function mapExplorePrompt(
+  id: string,
+  data: Record<string, any>
+): ExplorePrompt {
+  const responseFormat: ResponseFormat = data.response_format === 'scale' ? 'scale' : 'text';
+  return {
+    id,
+    text: data.text,
+    hint: data.hint || null,
+    type: data.type,
+    emotionalDepth: data.emotional_depth,
+    intensity: data.intensity || null,
+    exploreCollection: data.explore_collection || null,
+    responseFormat,
+    scaleConfig: responseFormat === 'scale' ? mapScaleConfig(data.scale_config) : null,
+  };
+}
+
+/** Firestore payload fields so Explore answers keep the prompt's scale. */
+export function exploreAssignmentFormatFields(prompt: ExplorePrompt): {
+  response_format: ResponseFormat;
+  scale_config: Record<string, unknown> | null;
+} {
+  if (prompt.responseFormat !== 'scale') {
+    return { response_format: 'text', scale_config: null };
+  }
+  const config = prompt.scaleConfig ?? DEFAULT_SCALE_CONFIG;
+  return {
+    response_format: 'scale',
+    scale_config: {
+      min: config.min,
+      max: config.max,
+      low_threshold: config.lowThreshold,
+      high_threshold: config.highThreshold,
+      divergence_gap: config.divergenceGap,
+      min_label: config.minLabel,
+      max_label: config.maxLabel,
+    },
   };
 }
 
@@ -130,18 +179,7 @@ export function usePromptsByCategory(category: string | null) {
         where('status', '==', 'active')
       );
       const snap = await getDocs(q);
-      return snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          text: data.text,
-          hint: data.hint || null,
-          type: data.type,
-          emotionalDepth: data.emotional_depth,
-          intensity: data.intensity || null,
-          exploreCollection: data.explore_collection || null,
-        } as ExplorePrompt;
-      });
+      return snap.docs.map((d) => mapExplorePrompt(d.id, d.data()));
     },
     enabled: !!category,
   });
@@ -160,18 +198,7 @@ export function usePromptsByCollection(collectionId: string | null) {
         where('status', '==', 'active')
       );
       const snap = await getDocs(q);
-      return snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          text: data.text,
-          hint: data.hint || null,
-          type: data.type,
-          emotionalDepth: data.emotional_depth,
-          intensity: data.intensity || null,
-          exploreCollection: data.explore_collection || null,
-        } as ExplorePrompt;
-      });
+      return snap.docs.map((d) => mapExplorePrompt(d.id, d.data()));
     },
     enabled: !!collectionId,
   });
@@ -275,6 +302,7 @@ export function useStartExplorePrompt() {
         second_response_at: null,
         created_at: serverTimestamp(),
         updated_at: serverTimestamp(),
+        ...exploreAssignmentFormatFields(prompt),
       });
       return { assignmentId: assignmentDoc.id, prompt, reused: false };
     },

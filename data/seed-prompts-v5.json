@@ -313,8 +313,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Not warm",
+        "max_label": "Very warm"
       }
     },
     {

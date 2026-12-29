@@ -831,8 +831,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Rarely",
+        "max_label": "Almost always"
       },
       "explore_collection": "love_and_appreciation",
       "intensity": "light",
@@ -4359,8 +4359,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Not well",
+        "max_label": "Very well"
       },
       "explore_collection": "fun_and_play",
       "intensity": "light",
@@ -4555,8 +4555,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Not much",
+        "max_label": "A lot"
       },
       "explore_collection": "fun_and_play",
       "intensity": "reflective",
@@ -4975,8 +4975,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Rarely",
+        "max_label": "Almost always"
       },
       "explore_collection": "dream_together",
       "intensity": "light",
@@ -5675,8 +5675,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Rarely",
+        "max_label": "Almost always"
       },
       "explore_collection": "life_together",
       "intensity": "light",
@@ -7075,8 +7075,8 @@
         "low_threshold": 4,
         "high_threshold": 9,
         "divergence_gap": 4,
-        "min_label": "Struggling",
-        "max_label": "Thriving"
+        "min_label": "Rarely",
+        "max_label": "Almost always"
       },
       "explore_collection": "love_and_appreciation",
       "intensity": "light",

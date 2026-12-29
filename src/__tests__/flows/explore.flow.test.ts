@@ -95,6 +95,8 @@ describe('explore flow (partner-sent question)', () => {
       second_response_at: null,
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
+      response_format: 'text',
+      scale_config: null,
     });
     assignmentId = created.id;
     expect(assignmentId).toBeTruthy();

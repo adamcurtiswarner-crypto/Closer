@@ -40,6 +40,8 @@ import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   mapExploreAssignment,
+  mapExplorePrompt,
+  exploreAssignmentFormatFields,
   isLiveExploreAssignment,
   pendingPartnerQuestions,
   useCompletionReactions,
@@ -47,6 +49,7 @@ import {
   useExploreResponses,
   NoCoupleLinkedError,
   type ExploreAssignment,
+  type ExplorePrompt,
 } from '../hooks/useExplorePrompts';
 import { logEvent } from '@/services/analytics';
 
@@ -60,12 +63,32 @@ function createWrapper() {
     React.createElement(QueryClientProvider, { client: queryClient }, children);
 }
 
-const PROMPT = {
+const PROMPT: ExplorePrompt = {
   id: 'prompt-1',
   text: 'What made you smile today?',
   hint: null,
   type: 'daily_connection',
   emotionalDepth: 'surface',
+  responseFormat: 'text',
+  scaleConfig: null,
+};
+
+const SCALE_PROMPT: ExplorePrompt = {
+  id: 'V6-FUN-05',
+  text: 'How well do you know what makes {partner} laugh right now?',
+  hint: null,
+  type: 'fun_play',
+  emotionalDepth: 'surface',
+  responseFormat: 'scale',
+  scaleConfig: {
+    min: 1,
+    max: 10,
+    lowThreshold: 4,
+    highThreshold: 9,
+    divergenceGap: 4,
+    minLabel: 'Not well',
+    maxLabel: 'Very well',
+  },
 };
 
 function fakeDoc(id: string, data: Record<string, unknown>) {
@@ -99,7 +122,30 @@ describe('mapExploreAssignment', () => {
       firstResponderId: 'user-2',
       responseCount: 1,
       createdAt: new Date('2026-07-08T10:00:00'),
+      responseFormat: 'text',
+      scaleConfig: null,
     });
+  });
+
+  it('maps denormalized response_format and scale_config from the assignment', () => {
+    const mapped = mapExploreAssignment('a-scale', {
+      prompt_id: 'V6-FUN-05',
+      prompt_text: 'Q?',
+      prompt_type: 'fun_play',
+      response_format: 'scale',
+      scale_config: {
+        min: 1,
+        max: 10,
+        low_threshold: 4,
+        high_threshold: 9,
+        divergence_gap: 4,
+        min_label: 'Not well',
+        max_label: 'Very well',
+      },
+    });
+    expect(mapped.responseFormat).toBe('scale');
+    expect(mapped.scaleConfig?.minLabel).toBe('Not well');
+    expect(mapped.scaleConfig?.maxLabel).toBe('Very well');
   });
 
   it('prefers an explicit category over prompt_type', () => {
@@ -109,6 +155,45 @@ describe('mapExploreAssignment', () => {
       prompt_type: 'daily_connection',
     });
     expect(mapped.category).toBe('future_dreams');
+  });
+
+  it('maps response_format and scale_config from a scored prompt doc', () => {
+    const mapped = mapExplorePrompt('V6-FUN-05', {
+      text: 'How well do you know what makes {partner} laugh right now?',
+      hint: null,
+      type: 'fun_play',
+      emotional_depth: 'surface',
+      response_format: 'scale',
+      scale_config: {
+        min: 1,
+        max: 10,
+        low_threshold: 4,
+        high_threshold: 9,
+        divergence_gap: 4,
+        min_label: 'Not well',
+        max_label: 'Very well',
+      },
+    });
+    expect(mapped.responseFormat).toBe('scale');
+    expect(mapped.scaleConfig).toEqual({
+      min: 1,
+      max: 10,
+      lowThreshold: 4,
+      highThreshold: 9,
+      divergenceGap: 4,
+      minLabel: 'Not well',
+      maxLabel: 'Very well',
+    });
+  });
+
+  it('defaults a prompt without response_format to text', () => {
+    const mapped = mapExplorePrompt('legacy', {
+      text: 'Q?',
+      type: 'daily_connection',
+      emotional_depth: 'surface',
+    });
+    expect(mapped.responseFormat).toBe('text');
+    expect(mapped.scaleConfig).toBeNull();
   });
 
   it('isLiveExploreAssignment treats only expired as dead', () => {
@@ -127,6 +212,8 @@ describe('pendingPartnerQuestions', () => {
     category: 'daily_connection',
     responseCount: 1,
     createdAt: null,
+    responseFormat: 'text',
+    scaleConfig: null,
   };
 
   it('returns only partials the PARTNER answered, newest first', () => {
@@ -252,6 +339,60 @@ describe('useStartExplorePrompt', () => {
     expect(firestore.where).toHaveBeenCalledWith('couple_id', '==', 'couple-1');
     expect(firestore.where).toHaveBeenCalledWith('prompt_id', '==', 'prompt-1');
     expect(firestore.where).toHaveBeenCalledWith('source', '==', 'explore');
+  });
+
+  it('copies response_format and scale_config from a scored prompt onto the assignment', async () => {
+    firestore.getDocs.mockResolvedValue({ docs: [] });
+    firestore.addDoc.mockResolvedValue({ id: 'assign-scale' });
+
+    const { result } = renderHook(() => useStartExplorePrompt(), {
+      wrapper: createWrapper(),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(SCALE_PROMPT);
+    });
+
+    expect(firestore.addDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        prompt_id: 'V6-FUN-05',
+        source: 'explore',
+        response_format: 'scale',
+        scale_config: {
+          min: 1,
+          max: 10,
+          low_threshold: 4,
+          high_threshold: 9,
+          divergence_gap: 4,
+          min_label: 'Not well',
+          max_label: 'Very well',
+        },
+      })
+    );
+  });
+
+  it('writes text format and a null scale_config for unscored explore prompts', async () => {
+    firestore.getDocs.mockResolvedValue({ docs: [] });
+    firestore.addDoc.mockResolvedValue({ id: 'assign-text' });
+
+    const { result } = renderHook(() => useStartExplorePrompt(), {
+      wrapper: createWrapper(),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(PROMPT);
+    });
+
+    expect(exploreAssignmentFormatFields(PROMPT)).toEqual({
+      response_format: 'text',
+      scale_config: null,
+    });
+    expect(firestore.addDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        response_format: 'text',
+        scale_config: null,
+      })
+    );
   });
 });
 
