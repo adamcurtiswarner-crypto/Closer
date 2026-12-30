@@ -23,9 +23,11 @@ it is the surface built from the data no competitor has.)*
 ## Staging (tie to the seed script)
 
 Run `cd functions && npx ts-node src/scripts/seedReviewerCouple.ts --apply`
-the morning of the capture session (PT local day). It guarantees:
+the morning of the capture session (PT local day). The default daily prompt is
+`V6-FUN-05`; pass `--prompt <ID>` or `--prompt=<ID>` to stage a different
+active scale prompt by Firestore document ID. It guarantees:
 
-- today's daily assignment on a warm scale prompt (deepener templates verified),
+- today's daily assignment on that scale prompt (deepener templates checked),
 - Partner A's response already submitted (score 9 + a believable note),
 - premium entitlement for the couple (no paywall interruptions mid-capture —
   the paywall itself is staged separately for shot 7),
