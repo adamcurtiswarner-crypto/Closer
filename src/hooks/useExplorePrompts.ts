@@ -54,6 +54,8 @@ export interface ExploreResponse {
   id: string;
   userId: string;
   text: string;
+  /** 1–10 scale score from `response_score`; null for text answers. */
+  score: number | null;
   isCurrentUser: boolean;
   submittedAt: Date | null;
 }
@@ -411,6 +413,7 @@ export function useExploreResponses(
             id: d.id,
             userId: data.user_id as string,
             text: data.response_text,
+            score: typeof data.response_score === 'number' ? data.response_score : null,
             isCurrentUser: data.user_id === user.id,
             submittedAt: data.submitted_at?.toDate() || null,
           };

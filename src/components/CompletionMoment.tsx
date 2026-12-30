@@ -401,7 +401,7 @@ export function CompletionMoment({
               )}
 
               {/* Your response (scale notes are optional; hide when empty) */}
-              {(!hasScores || yourResponse.length > 0) && (
+              {(!hasScores || yourResponse.trim().length > 0) && (
                 <Animated.View entering={enterUp(yourBodyDelay, NOTE_FADE_MS)}>
                   <ResponseCard
                     label="You"
@@ -442,7 +442,7 @@ export function CompletionMoment({
               <View style={styles.spacer} />
               {/* Partner response lands on the second beat. Double-tap opens
                   the emoji picker on the reaction row. */}
-              {(!hasScores || partnerResponse.length > 0) && (
+              {(!hasScores || partnerResponse.trim().length > 0) && (
                 <Animated.View entering={enterUp(partnerBodyDelay, NOTE_FADE_MS)}>
                   <TouchableOpacity
                     activeOpacity={1}
