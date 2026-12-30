@@ -669,7 +669,14 @@ export default function ExploreScreen() {
                               <Text style={styles.responseAuthor}>
                                 {r.isCurrentUser ? t('common.you') : partnerName}
                               </Text>
-                              <Text style={styles.responseText}>{r.text}</Text>
+                              {typeof r.score === 'number' && (
+                                <Text style={styles.responseScore}>
+                                  {t('explore.scoreOfTen', { score: r.score })}
+                                </Text>
+                              )}
+                              {typeof r.text === 'string' && r.text.trim().length > 0 && (
+                                <Text style={styles.responseText}>{r.text}</Text>
+                              )}
                             </View>
                           ))}
                         </Animated.View>
@@ -753,6 +760,14 @@ export default function ExploreScreen() {
                   promptText={personalize(revealAssignment.promptText)}
                   yourResponse={myRevealResponse?.text ?? ''}
                   partnerResponse={partnerRevealResponse?.text ?? ''}
+                  yourScore={
+                    typeof myRevealResponse?.score === 'number' ? myRevealResponse.score : null
+                  }
+                  partnerScore={
+                    typeof partnerRevealResponse?.score === 'number'
+                      ? partnerRevealResponse.score
+                      : null
+                  }
                   partnerName={partnerName}
                   myReaction={myReaction}
                   partnerReaction={partnerReaction}
@@ -998,6 +1013,10 @@ const styles = StyleSheet.create({
   responseAuthor: {
     ...typography.eyebrow,
     color: colors.text.secondary,
+  },
+  responseScore: {
+    ...typography.body,
+    color: colors.text.primary,
   },
   responseText: {
     ...typography.body,

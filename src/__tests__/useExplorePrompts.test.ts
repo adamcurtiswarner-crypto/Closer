@@ -543,4 +543,34 @@ describe('useExploreResponses — the seal', () => {
     expect(result.current.data).toHaveLength(2);
     expect(result.current.data?.map((r) => r.text)).toEqual(['Mine', 'Theirs']);
   });
+
+  it('maps response_score onto score and leaves text answers unscored', async () => {
+    firestore.getDocs.mockResolvedValue({
+      docs: [
+        fakeDoc('r1', {
+          user_id: 'user-1',
+          response_text: '',
+          response_score: 7,
+          submitted_at: { toDate: () => new Date('2026-07-08T10:00:00') },
+        }),
+        fakeDoc('r2', {
+          user_id: 'user-2',
+          response_text: 'Theirs',
+          submitted_at: { toDate: () => new Date('2026-07-08T11:00:00') },
+        }),
+      ],
+    });
+
+    const { result } = renderHook(() => useExploreResponses('assign-1', 'completed'), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.data).not.toBeUndefined());
+    expect(result.current.data?.[0]).toEqual(
+      expect.objectContaining({ userId: 'user-1', score: 7, text: '' })
+    );
+    expect(result.current.data?.[1]).toEqual(
+      expect.objectContaining({ userId: 'user-2', score: null, text: 'Theirs' })
+    );
+  });
 });

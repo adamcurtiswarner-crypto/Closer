@@ -315,6 +315,89 @@ describe('ExploreScreen states', () => {
 
       expect(getByText('Waiting on your partner')).toBeTruthy();
     });
+
+    it('shows "N of 10" for a scored sealed answer and keeps the note', () => {
+      setQueries({
+        assignments: { data: [myPartial] },
+        responses: {
+          data: [
+            {
+              id: 'r1',
+              userId: 'user-1',
+              text: 'Felt close.',
+              score: 7,
+              isCurrentUser: true,
+              submittedAt: null,
+            },
+          ],
+          isLoading: false,
+        },
+      });
+      const { getByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('Waiting on Jordan'));
+
+      expect(getByText('7 of 10')).toBeTruthy();
+      expect(getByText('Felt close.')).toBeTruthy();
+    });
+
+    it('shows "N of 10" for both partners when scored answers are visible', () => {
+      setQueries({
+        assignments: { data: [myPartial] },
+        responses: {
+          data: [
+            {
+              id: 'r1',
+              userId: 'user-1',
+              text: '',
+              score: 7,
+              isCurrentUser: true,
+              submittedAt: null,
+            },
+            {
+              id: 'r2',
+              userId: 'user-2',
+              text: '   ',
+              score: 8,
+              isCurrentUser: false,
+              submittedAt: null,
+            },
+          ],
+          isLoading: false,
+        },
+      });
+      const { getByText, queryByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('Waiting on Jordan'));
+
+      expect(getByText('7 of 10')).toBeTruthy();
+      expect(getByText('8 of 10')).toBeTruthy();
+      expect(queryByText('   ')).toBeNull();
+    });
+
+    it('does not show "N of 10" for a text sealed answer', () => {
+      setQueries({
+        assignments: { data: [myPartial] },
+        responses: {
+          data: [
+            {
+              id: 'r1',
+              userId: 'user-1',
+              text: 'My sealed answer',
+              isCurrentUser: true,
+              submittedAt: null,
+            },
+          ],
+          isLoading: false,
+        },
+      });
+      const { getByText, queryByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('Waiting on Jordan'));
+
+      expect(getByText('My sealed answer')).toBeTruthy();
+      expect(queryByText(/ of 10$/)).toBeNull();
+    });
   });
 
   describe('partial — PARTNER answered (their question waits)', () => {
@@ -583,6 +666,102 @@ describe('ExploreScreen states', () => {
       await act(async () => {});
 
       expect(await findByText('You both answered')).toBeTruthy();
+    });
+
+    it('passes scored answers into CompletionMoment and shows both scores', async () => {
+      setQueries({
+        assignments: { data: [completed] },
+        responses: {
+          data: [
+            {
+              id: 'r1',
+              userId: 'user-1',
+              text: 'Felt close.',
+              score: 7,
+              isCurrentUser: true,
+              submittedAt: null,
+            },
+            {
+              id: 'r2',
+              userId: 'user-2',
+              text: 'Same here.',
+              score: 8,
+              isCurrentUser: false,
+              submittedAt: null,
+            },
+          ],
+          isLoading: false,
+        },
+      });
+      const { getByText, getByTestId, findByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('See both answers'));
+      await act(async () => {});
+
+      expect(await findByText('You both answered')).toBeTruthy();
+      expect(getByTestId('score-reveal')).toBeTruthy();
+      expect(getByTestId('your-score').props.children).toBe(7);
+      expect(getByTestId('partner-score').props.children).toBe(8);
+      expect(getByText('Felt close.')).toBeTruthy();
+      expect(getByText('Same here.')).toBeTruthy();
+    });
+
+    it('hides empty and whitespace notes on a scored reveal', async () => {
+      setQueries({
+        assignments: { data: [completed] },
+        responses: {
+          data: [
+            {
+              id: 'r1',
+              userId: 'user-1',
+              text: '',
+              score: 7,
+              isCurrentUser: true,
+              submittedAt: null,
+            },
+            {
+              id: 'r2',
+              userId: 'user-2',
+              text: '   ',
+              score: 8,
+              isCurrentUser: false,
+              submittedAt: null,
+            },
+          ],
+          isLoading: false,
+        },
+      });
+      const { getByText, getByTestId, queryByText, findByText, getAllByText } = render(
+        <ExploreScreen />
+      );
+
+      fireEvent.press(getByText('See both answers'));
+      await act(async () => {});
+
+      expect(await findByText('You both answered')).toBeTruthy();
+      expect(getByTestId('your-score').props.children).toBe(7);
+      expect(getByTestId('partner-score').props.children).toBe(8);
+      // Score columns still name both people; the empty note cards stay off.
+      expect(getAllByText('You')).toHaveLength(1);
+      expect(getAllByText('Jordan')).toHaveLength(1);
+      expect(queryByText('   ')).toBeNull();
+    });
+
+    it('leaves text-format reveal answers unchanged and unscored', async () => {
+      setQueries({
+        assignments: { data: [completed] },
+        responses: bothResponses,
+      });
+      const { getByText, queryByTestId, queryByText, findByText } = render(<ExploreScreen />);
+
+      fireEvent.press(getByText('See both answers'));
+      await act(async () => {});
+
+      expect(await findByText('You both answered')).toBeTruthy();
+      expect(getByText('Mine')).toBeTruthy();
+      expect(getByText('Theirs')).toBeTruthy();
+      expect(queryByTestId('score-reveal')).toBeNull();
+      expect(queryByText(/ of 10$/)).toBeNull();
     });
   });
 

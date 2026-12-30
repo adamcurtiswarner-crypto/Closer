@@ -516,6 +516,7 @@
     "saveErrorTitle": "Could not save your response",
     "saveErrorBody": "Please check your connection and try again.",
     "answersLoadFailed": "Couldn't load the answers.",
+    "scoreOfTen": "{{score}} of 10",
     "revisit": "Revisit",
     "bothAnswered": "Both answered",
     "moreAnswered": "{{count}} more answered questions"
