@@ -3,6 +3,21 @@
  *
  * Dry run (default): npx ts-node src/scripts/seedReviewerCouple.ts
  * Apply:             npx ts-node src/scripts/seedReviewerCouple.ts --apply
+ * Pick a prompt:     npx ts-node src/scripts/seedReviewerCouple.ts --prompt V6-FUN-05
+ *                    npx ts-node src/scripts/seedReviewerCouple.ts --apply --prompt=V6-FUN-05
+ *
+ * --prompt <ID> / --prompt=<ID> selects the daily question by Firestore
+ * document ID in /prompts (seedPrompts.ts keys docs as doc(prompt.id)).
+ * Default is V6-FUN-05. The ID must exist, be status 'active', and be a
+ * scored (scale) prompt; otherwise the script exits non-zero. It never
+ * falls back to category picking when --prompt resolution fails.
+ *
+ * Reuse path: if today's reviewer-couple daily assignment already uses the
+ * requested prompt, it is reused. If it uses a different prompt, the script
+ * re-points THAT assignment (reviewer couple only) to the requested prompt
+ * and refreshes Partner A's seeded note to match the new category. If
+ * Partner B has already answered a different prompt, the script exits and
+ * asks the operator to clear that assignment first.
  *
  * Why: App Review usually tests on a single device. Stoke's daily loop needs
  * BOTH partners to answer before the reveal, so a reviewer signing in as one
@@ -14,8 +29,8 @@
  *
  * What it ensures (idempotent — safe to re-run each morning of the review window):
  * 1. TODAY's daily assignment exists for the demo couple (America/Los_Angeles
- *    local day), on an active scale prompt whose category has live deepener
- *    templates; stale live assignments from earlier days are expired.
+ *    local day), on the requested active scale prompt (default V6-FUN-05);
+ *    stale live assignments from earlier days are expired.
  * 2. Partner A's response is already submitted (deterministic id
  *    `${assignmentId}_${uidA}`, score 9) and the assignment is 'partial'.
  * 3. Couple-scoped premium: /subscriptions/{uidA} (couple_id + status active +
@@ -31,6 +46,18 @@
  */
 
 import * as admin from 'firebase-admin';
+import {
+  REVIEW_TIMEZONE,
+  ReviewPromptError,
+  assignmentFieldsFromPrompt,
+  buildAssignmentDoc,
+  decideTodayAssignmentAction,
+  loadReviewPrompt,
+  parseSeedReviewerArgs,
+  partnerANoteForCategory,
+  repointMismatchMessage,
+  type ResolvedReviewPrompt,
+} from './seedReviewerCoupleLib';
 
 // ---------------------------------------------------------------------------
 // Project bootstrap — MUST run before ../shared loads.
@@ -49,7 +76,8 @@ const PROJECT_ID = IS_EMULATOR
 process.env.GCLOUD_PROJECT = PROJECT_ID;
 process.env.GOOGLE_CLOUD_PROJECT = PROJECT_ID;
 
-const isApply = process.argv.includes('--apply');
+let isApply = false;
+let requestedPromptId = '';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -57,9 +85,6 @@ const isApply = process.argv.includes('--apply');
 
 const PARTNER_A_EMAIL = 'stoke.uitest.a@example.com'; // pre-seeded answerer
 const PARTNER_B_EMAIL = 'stoke.uitest.b@example.com'; // the reviewer signs in here
-
-/** Review staging runs on Apple's clock coast-agnostically; PT is fine. */
-const REVIEW_TIMEZONE = 'America/Los_Angeles';
 
 /**
  * Both scores >= high_threshold (9) fire the same-day deepener. Seeding A at
@@ -69,36 +94,6 @@ const PARTNER_A_SCORE = 9;
 
 /** Far-future expiry so the demo premium never lapses mid-review. */
 const PREMIUM_EXPIRES_AT = new Date('2036-12-31T00:00:00Z');
-
-/**
- * Categories tried in order when creating today's assignment. Warm categories
- * first so a score-9 answer reads believably; every candidate is still
- * verified to have >= 1 active deepener step-1 template before selection.
- */
-const PREFERRED_CATEGORIES: readonly string[] = [
-  'appreciation_trust',
-  'affection',
-  'everyday_life',
-  'communication',
-  'fun_play',
-];
-
-/** Warm, believable Partner A notes, keyed by prompt category. */
-const ANSWER_BY_CATEGORY: Record<string, string> = {
-  appreciation_trust:
-    'Honestly, this stretch has felt really good. You have been noticing the small stuff — the coffee before I ask, checking in after my long days — and it adds up. I feel looked after.',
-  affection:
-    'The little moments lately — a hand on my shoulder while I cook, the way you lean in when we talk — have made me feel close to you all week. I do not want to take that for granted.',
-  everyday_life:
-    'Our ordinary days have felt easy lately. Splitting the small chores without keeping score, the walk after dinner — it is quiet, but it is my favorite part of us right now.',
-  communication:
-    'I feel like we have actually been hearing each other lately. You asked a follow-up question the other night instead of jumping in, and it changed the whole conversation.',
-  fun_play:
-    'We have been laughing more this month than we have in a while. The dumb kitchen dance party on Tuesday is still making me smile. More of that, please.',
-};
-
-const ANSWER_FALLBACK =
-  'This one is easy to answer well right now — things between us have felt warm and steady lately, and I can name the little moments that got us here.';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -125,6 +120,7 @@ interface SeedReport {
   assignmentId: string | null;
   assignmentCreated: boolean;
   assignmentReused: boolean;
+  assignmentRepointed: boolean;
   staleExpired: number;
   responseSeeded: boolean;
   promptText: string | null;
@@ -142,6 +138,7 @@ function newReport(): SeedReport {
     assignmentId: null,
     assignmentCreated: false,
     assignmentReused: false,
+    assignmentRepointed: false,
     staleExpired: 0,
     responseSeeded: false,
     promptText: null,
@@ -216,106 +213,94 @@ async function findDemoCouple(db: admin.firestore.Firestore): Promise<DemoCouple
 // Step 1 — today's daily assignment
 // ---------------------------------------------------------------------------
 
-/**
- * Picks an active scale prompt for the demo assignment: not assigned to this
- * couple in the last 30 days, preferring warm categories that have at least
- * one active deepener step-1 template (so the follow-up demo cannot dead-end).
- */
-async function pickReviewPrompt(
+/** Warn when the chosen prompt's category has no live deepener step-1 template. */
+async function warnIfNoDeepener(
   db: admin.firestore.Firestore,
-  coupleId: string,
+  prompt: ResolvedReviewPrompt,
   report: SeedReport
-): Promise<{ id: string; data: admin.firestore.DocumentData } | null> {
-  const promptsSnap = await db.collection('prompts').where('status', '==', 'active').get();
-  const scaleDocs = promptsSnap.docs.filter((doc) => doc.data().response_format === 'scale');
-  if (scaleDocs.length === 0) {
-    warn(report, 'No active scale prompts exist — cannot stage the daily assignment.');
-    return null;
+): Promise<void> {
+  const category = typeof prompt.data.category === 'string' ? prompt.data.category : '';
+  if (!category) {
+    warn(report, `Prompt ${prompt.id} has no category — the deepener demo may not fire.`);
+    return;
   }
-
-  // Exclude prompts this couple saw in the last 30 days (mirrors delivery).
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
-  const recentSnap = await db
-    .collection('prompt_assignments')
-    .where('couple_id', '==', coupleId)
-    .where('assigned_date', '>=', thirtyDaysAgo)
+  const templatesSnap = await db
+    .collection('follow_up_templates')
+    .where('category', '==', category)
+    .where('branch', '==', 'deepener')
+    .where('step', '==', 1)
+    .where('active', '==', true)
+    .limit(1)
     .get();
-  const recentPromptIds = new Set(recentSnap.docs.map((doc) => doc.data().prompt_id));
-  const fresh = scaleDocs.filter((doc) => !recentPromptIds.has(doc.id));
-  const pool = fresh.length > 0 ? fresh : scaleDocs;
-  if (fresh.length === 0) {
-    warn(report, 'Every active scale prompt was assigned in the last 30 days — reusing one.');
+  if (templatesSnap.empty) {
+    warn(
+      report,
+      `Category '${category}' has no active deepener template — shot 4 follow-up may not appear.`
+    );
   }
-
-  // Prefer warm categories whose deepener templates are confirmed live.
-  for (const category of PREFERRED_CATEGORIES) {
-    const candidate = pool.find((doc) => doc.data().category === category);
-    if (!candidate) continue;
-    const templatesSnap = await db
-      .collection('follow_up_templates')
-      .where('category', '==', category)
-      .where('branch', '==', 'deepener')
-      .where('step', '==', 1)
-      .where('active', '==', true)
-      .limit(1)
-      .get();
-    if (!templatesSnap.empty) {
-      return { id: candidate.id, data: candidate.data() };
-    }
-    warn(report, `Category '${category}' has no active deepener template — skipping it.`);
-  }
-
-  warn(report, 'No preferred-category prompt had deepener templates; using first pool prompt.');
-  const fallback = pool[0];
-  return { id: fallback.id, data: fallback.data() };
 }
 
-/** Mirrors the assignment shape deliverPromptToCouple writes (prompts.ts). */
-function buildAssignmentDoc(
-  coupleId: string,
-  promptId: string,
-  prompt: admin.firestore.DocumentData,
-  today: string
-): Record<string, unknown> {
-  return {
-    couple_id: coupleId,
-    prompt_id: promptId,
-    prompt_text: prompt.text,
-    prompt_hint: prompt.hint ?? null,
-    prompt_type: prompt.type,
-    requires_conversation: prompt.requires_conversation ?? false,
-    category: prompt.category || null,
-    response_format: 'scale',
-    scale_config: prompt.scale_config || {
-      min: 1,
-      max: 10,
-      low_threshold: 4,
-      high_threshold: 9,
-      divergence_gap: 4,
-      min_label: 'Struggling',
-      max_label: 'Thriving',
-    },
-    assignment_kind: 'daily',
-    assigned_date: today,
-    source: 'daily',
-    delivered_at: admin.firestore.FieldValue.serverTimestamp(),
-    delivery_timezone: REVIEW_TIMEZONE,
-    status: 'delivered',
-    completed_at: null,
-    response_count: 0,
-    first_response_at: null,
-    second_response_at: null,
-    created_at: admin.firestore.FieldValue.serverTimestamp(),
-    updated_at: admin.firestore.FieldValue.serverTimestamp(),
-  };
+async function partnerBHasResponded(
+  db: admin.firestore.Firestore,
+  assignmentId: string,
+  uidB: string
+): Promise<boolean> {
+  const snap = await db.collection('prompt_responses').doc(`${assignmentId}_${uidB}`).get();
+  return snap.exists;
+}
+
+/**
+ * Re-points today's reviewer-couple assignment at the requested prompt and
+ * refreshes Partner A's seeded note when that response already exists.
+ */
+async function repointTodayAssignment(
+  db: admin.firestore.Firestore,
+  couple: DemoCouple,
+  assignmentId: string,
+  assignmentData: admin.firestore.DocumentData,
+  prompt: ResolvedReviewPrompt,
+  report: SeedReport
+): Promise<admin.firestore.DocumentData> {
+  const fields = assignmentFieldsFromPrompt(prompt.id, prompt.data);
+  const nextData = { ...assignmentData, ...fields };
+  const category = typeof prompt.data.category === 'string' ? prompt.data.category : '';
+  const responseText = partnerANoteForCategory(category);
+  const responseId = `${assignmentId}_${couple.uidA}`;
+
+  if (isApply) {
+    await db.collection('prompt_assignments').doc(assignmentId).update({
+      ...fields,
+      updated_at: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    const existingA = await db.collection('prompt_responses').doc(responseId).get();
+    if (existingA.exists) {
+      await db.collection('prompt_responses').doc(responseId).update({
+        prompt_id: prompt.id,
+        response_text: responseText,
+        response_length: responseText.length,
+        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    }
+    console.log(
+      `Re-pointed today's assignment ${assignmentId} from '${assignmentData.prompt_id}' to '${prompt.id}'`
+    );
+  } else {
+    console.log(
+      `DRY-RUN would re-point today's assignment ${assignmentId} from '${assignmentData.prompt_id}' to '${prompt.id}'`
+    );
+  }
+
+  report.assignmentRepointed = true;
+  report.promptText = (prompt.data.text as string) || null;
+  report.promptCategory = category || null;
+  return nextData;
 }
 
 /**
  * Ensures exactly one live daily-track assignment dated today: expires stale
- * live ones from earlier local days, reuses today's when it is a reviewable
- * scale daily, and otherwise creates a fresh one.
+ * live ones from earlier local days, reuses today's when it already uses the
+ * requested prompt, re-points it when the prompt differs, and otherwise
+ * creates a fresh one on the requested prompt.
  * Returns the assignment id plus whether Partner A's response still needs
  * seeding (null id means today cannot be staged — e.g. already completed).
  */
@@ -323,10 +308,12 @@ async function ensureTodayAssignment(
   db: admin.firestore.Firestore,
   modules: LoadedModules,
   couple: DemoCouple,
+  prompt: ResolvedReviewPrompt,
   report: SeedReport
 ): Promise<{ assignmentId: string | null; assignmentData: admin.firestore.DocumentData | null }> {
   const { yesterday, today, tomorrow } = modules.assignmentDateWindow(REVIEW_TIMEZONE);
   console.log(`Local window (${REVIEW_TIMEZONE}): ${yesterday} … ${tomorrow}, today=${today}`);
+  console.log(`Requested prompt: ${prompt.id}`);
 
   const windowSnap = await db
     .collection('prompt_assignments')
@@ -361,7 +348,14 @@ async function ensureTodayAssignment(
 
   if (todayDoc) {
     const data = todayDoc.data();
-    if (data.status === 'completed') {
+    const partnerBResponded = await partnerBHasResponded(db, todayDoc.id, couple.uidB);
+    const decision = decideTodayAssignmentAction({
+      existing: data,
+      requestedPromptId: prompt.id,
+      partnerBResponded,
+    });
+
+    if (decision.action === 'skip-completed') {
       warn(
         report,
         `Today's assignment ${todayDoc.id} is already completed — the reviewer would land on ` +
@@ -370,7 +364,7 @@ async function ensureTodayAssignment(
       report.assignmentId = todayDoc.id;
       return { assignmentId: null, assignmentData: null };
     }
-    if (data.assignment_kind !== 'daily' || data.response_format !== 'scale') {
+    if (decision.action === 'skip-not-scale-daily') {
       warn(
         report,
         `Today's assignment ${todayDoc.id} is ${data.assignment_kind}/${data.response_format}, ` +
@@ -379,6 +373,24 @@ async function ensureTodayAssignment(
       report.assignmentId = todayDoc.id;
       return { assignmentId: null, assignmentData: null };
     }
+    if (decision.action === 'refuse-partner-b') {
+      throw new ReviewPromptError(
+        repointMismatchMessage(todayDoc.id, decision.existingPromptId, prompt.id)
+      );
+    }
+    if (decision.action === 'repoint') {
+      const nextData = await repointTodayAssignment(
+        db,
+        couple,
+        todayDoc.id,
+        data,
+        prompt,
+        report
+      );
+      report.assignmentId = todayDoc.id;
+      return { assignmentId: todayDoc.id, assignmentData: nextData };
+    }
+
     console.log(`Reusing today's assignment ${todayDoc.id} (status ${data.status})`);
     report.assignmentId = todayDoc.id;
     report.assignmentReused = true;
@@ -387,11 +399,8 @@ async function ensureTodayAssignment(
     return { assignmentId: todayDoc.id, assignmentData: data };
   }
 
-  const prompt = await pickReviewPrompt(db, couple.coupleId, report);
-  if (!prompt) return { assignmentId: null, assignmentData: null };
-
-  report.promptText = prompt.data.text || null;
-  report.promptCategory = prompt.data.category || null;
+  report.promptText = (prompt.data.text as string) || null;
+  report.promptCategory = (prompt.data.category as string) || null;
   const assignmentDoc = buildAssignmentDoc(couple.coupleId, prompt.id, prompt.data, today);
 
   if (isApply) {
@@ -451,7 +460,7 @@ async function seedPartnerAResponse(
   }
 
   const category: string = assignmentData.category || '';
-  const responseText = ANSWER_BY_CATEGORY[category] || ANSWER_FALLBACK;
+  const responseText = partnerANoteForCategory(category);
 
   const responseDoc = {
     assignment_id: assignmentId,
@@ -608,7 +617,17 @@ function printSummary(report: SeedReport): void {
   console.log(`mode:                ${isApply ? 'APPLY' : 'dry run'}`);
   console.log(`project:             ${PROJECT_ID}${IS_EMULATOR ? ' (emulator)' : ''}`);
   console.log(`assignment:          ${report.assignmentId ?? 'not staged'}`);
-  console.log(`  created/reused:    ${report.assignmentCreated ? 'created' : report.assignmentReused ? 'reused' : 'n/a'}`);
+  console.log(
+    `  created/reused:    ${
+      report.assignmentCreated
+        ? 'created'
+        : report.assignmentRepointed
+          ? 're-pointed'
+          : report.assignmentReused
+            ? 'reused'
+            : 'n/a'
+    }`
+  );
   console.log(`  prompt:            ${report.promptText ?? 'n/a'} [${report.promptCategory ?? '-'}]`);
   console.log(`  stale expired:     ${report.staleExpired}`);
   console.log(`partner A response:  ${report.responseSeeded ? `seeded/present (score ${PARTNER_A_SCORE})` : 'NOT seeded'}`);
@@ -625,19 +644,33 @@ function printSummary(report: SeedReport): void {
 }
 
 async function main(): Promise<void> {
+  const args = parseSeedReviewerArgs(process.argv);
+  isApply = args.apply;
+  requestedPromptId = args.promptId;
+
   console.log(
     isApply
       ? 'Seeding reviewer demo couple (APPLY mode — writing)'
       : 'Seeding reviewer demo couple (dry run — pass --apply to write)'
   );
+  console.log(`Prompt id: ${requestedPromptId}`);
 
   const modules = await loadModules();
   const { db } = modules;
   const report = newReport();
 
+  const prompt = await loadReviewPrompt(db, requestedPromptId);
+  await warnIfNoDeepener(db, prompt, report);
+
   const couple = await findDemoCouple(db);
 
-  const { assignmentId, assignmentData } = await ensureTodayAssignment(db, modules, couple, report);
+  const { assignmentId, assignmentData } = await ensureTodayAssignment(
+    db,
+    modules,
+    couple,
+    prompt,
+    report
+  );
   if (assignmentId && assignmentData) {
     await seedPartnerAResponse(db, couple, assignmentId, assignmentData, report);
   }
@@ -654,9 +687,12 @@ async function main(): Promise<void> {
   }
 }
 
-main()
-  .then(() => process.exit(process.exitCode ?? 0))
-  .catch((error) => {
-    console.error('Reviewer seed failed:', error);
-    process.exit(1);
-  });
+if (require.main === module) {
+  main()
+    .then(() => process.exit(process.exitCode ?? 0))
+    .catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('Reviewer seed failed:', message);
+      process.exit(1);
+    });
+}
